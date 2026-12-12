@@ -23,7 +23,7 @@ OUT = ROOT / "results" / "part3"
 # coefficient -> (name for managers, group)
 COEF_LABELS = {
     "lagged_sales": ("Repeat purchase (last week's sales carry over)", "Demand"),
-    "regular_price": ("Shelf price", "Price & promotions"),
+    "regular_price": ("Shelf price (week of the change; −0.76 once repeat purchase settles)", "Price & promotions"),
     "promo_depth": ("Promotion depth, week of the promotion", "Price & promotions"),
     "promo_depth_lag1": ("Dip in the week after a promotion", "Price & promotions"),
     "trend": ("Underlying growth", "Demand"),
@@ -74,6 +74,28 @@ def carryover_table(model, horizon: int = 52) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def next_pound_draws(model, weeks: int = 52, bump: float = 0.10) -> pd.DataFrame:
+    """Revenue per extra £ on each channel over the next `weeks` weeks, in both effect sizes.
+
+    The current plan (`baseline_plan`) against the same plan with one channel's spend `bump` higher in every week,
+    simulation by simulation (same coefficient draws and shocks), for effects="model" (as estimated) and
+    effects="benchmark" (literature-sized advertising effects). One row per channel, mode and draw. Unlike the
+    historical ROI it needs no reference level: it is the return of the next £, which is what a budget decision changes."""
+    from .interface import baseline_plan, forecast, scale_plan
+
+    base = baseline_plan(model, weeks=weeks)
+    rows = []
+    for mode in ("benchmark", "model"):
+        f0 = forecast(model, base, effects=mode)
+        for ch in CHANNELS:
+            f1 = forecast(model, scale_plan(base, {ch: 1 + bump}), effects=mode)
+            d_rev = f1.revenue_draws.sum(axis=1) - f0.revenue_draws.sum(axis=1)
+            d_spend = f1.totals["media_spend"] - f0.totals["media_spend"]
+            rows.append(pd.DataFrame({"channel": ch, "mode": mode, "draw": np.arange(len(d_rev)),
+                                      "revenue_per_pound": d_rev / d_spend}))
+    return pd.concat(rows, ignore_index=True)
+
+
 def _quant_frame(d: dict) -> pd.DataFrame:
     """{name: {estimate, p5, p50, p95}} -> long table; plain numbers are kept as `estimate`."""
     rows = []
@@ -118,6 +140,7 @@ def build_tables() -> dict[str, pd.DataFrame]:
     saved = load_model()
     tables["coefficients"] = coefficient_table(saved)
     tables["carryover"] = carryover_table(saved)
+    tables["next_pound"] = next_pound_draws(saved)
 
     ladder = pd.read_csv(ROOT / "results" / "part2" / "model_comparison.csv")
     tables["model_ladder"] = ladder[["model", "description", "r2", "aic", "ho26_mape", "cv_mape", "dw", "lb13_p", "bp_p", "jb_p"]]
@@ -136,7 +159,7 @@ def load_tables(out: Path = OUT) -> dict[str, pd.DataFrame]:
     """Read the saved tables; build (and save) them if any is missing."""
     names = ["roi", "base_share", "decomposition_weekly", "decomposition_yearly", "promotions_history",
              "promotion_curve", "price_elasticity", "price_steps", "price_context", "elasticities",
-             "response_curves", "backtest", "coefficients", "carryover", "model_ladder", "history"]
+             "response_curves", "backtest", "coefficients", "carryover", "next_pound", "model_ladder", "history"]
     if not all((out / f"{n}.csv").exists() for n in names):
         tables = build_tables()
         try:

@@ -27,7 +27,7 @@ CHANNEL_COLORS = {"TV": "#2a78d6", "Instagram": "#eb6834", "TikTok": "#1baf7a", 
                   "In-store (POS)": "#e87ba4"}
 DRIVER_COLORS = {"Base demand": "#c9ccd1", "Growth": "#9aa1ab", "Price promotions": "#7c5cc4", **CHANNEL_COLORS}
 CURRENT, SCENARIO = "#9aa1ab", ACCENT
-SAVED_COLORS = ["#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#7c5cc4"]
+SAVED_COLORS = ["#1f5fae", "#7c5cc4", "#0e7490", "#a15c07", "#5b6270"]
 
 CSS = f"""
 <style>
@@ -235,9 +235,32 @@ def run(plans: dict, baseline: str):
     return gain_range(get_model(), plans, baseline=baseline)
 
 
+DIGITAL = ["instagram", "tiktok", "influencer"]
+
+
+def recommended_change(base, tv_cut: float = 0.10) -> dict[str, float]:
+    """The recommendation as % changes: TV −10%, the freed £ spread over the three digital channels in proportion
+    to their spend, so the total budget is unchanged."""
+    moved = tv_cut * base["tv"].sum()
+    up = moved / base[DIGITAL].sum().sum()
+    return {"tv": -tv_cut * 100, **{c: up * 100 for c in DIGITAL}}
+
+
 def recommended_plan(base):
     from arla_mmm.interface import scale_plan
-    return scale_plan(base, {"tv": 0.9, "instagram": 1.1, "tiktok": 1.1, "influencer": 1.1})
+    return scale_plan(base, {c: 1 + v / 100 for c, v in recommended_change(base).items()})
+
+
+def data_strip() -> None:
+    """What the numbers are and are not: shown on both pages."""
+    st.html(
+        f"<div style='display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 16px 0'>"
+        + "".join(badge(t, "neutral") for t in [
+            "Data: 156 weeks, Jan 2022 – Dec 2024 (course dataset)",
+            "Revenue = units × price paid at the shelf, not net of trade terms",
+            "Profit uses a margin you assume",
+            "Ranges: published-study effect size → as our model measured",
+        ]) + "</div>")
 
 
 def color_scale(mapping: dict, legend: bool = True, title=None, field: str = "name:N") -> alt.Color:

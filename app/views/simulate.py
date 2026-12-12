@@ -1,4 +1,8 @@
-"""Section 2 · Simulate a plan: change spend, price and promotions; see revenue, profit and what it means."""
+"""Section 2 · Simulate a plan: change spend, price and promotions; see revenue, profit and what it means.
+
+Every result is given in two views, named as such (never "low/high", which can swap): published-study effect size and
+as our model measured. The verdict is decided on profit at the margin the user sets, and is never "robust" when the
+plan leaves spend levels the brand has held."""
 import altair as alt
 import numpy as np
 import pandas as pd
@@ -9,25 +13,35 @@ from arla_mmm.interface import profit_gain, scale_plan, shift_budget
 from ui import CHANNELS, CHANNEL_COLORS, money, pct
 
 BASE_NAME, MINE = "Current plan", "Your plan"
+REC = "Recommended 12-week test"
 PROMO_OPTIONS = ["As in the current plan", "No price promotions", "Lighter: 15% off", "Deeper: 30% off"]
 PRESETS = {
     "Current plan": ({}, "As in the current plan"),
-    "Recommended: TV −10%, digital +10%": ({"tv": -10, "instagram": 10, "tiktok": 10, "influencer": 10}, "As in the current plan"),
+    REC: (None, "As in the current plan"),                          # computed: TV −10%, digital up, budget unchanged
     "Cut TV by 20%": ({"tv": -20}, "As in the current plan"),
     "No price promotions": ({}, "No price promotions"),
 }
+VIEW = {"benchmark": "study size", "model": "as measured"}
 model = ui.get_model()
 T = ui.get_tables()
 coef = T["coefficients"].set_index("term")
 SHELF = float(model.ranges["regular_price"]["last"])
+PRICE_LO, PRICE_HI = model.ranges["regular_price"]["min"], model.ranges["regular_price"]["max"]
 
 
 def apply_preset(name: str) -> None:
     changes, promo = PRESETS[name]
+    if changes is None:
+        st.session_state["sim_weeks"] = 12
+        exact = ui.recommended_change(ui.get_baseline(12))
+        st.session_state["sim_exact"] = exact                         # used while the sliders still show the preset
+        changes = {c: round(v) for c, v in exact.items()}
     for ch in CHANNELS:
         st.session_state[f"sim_{ch}"] = changes.get(ch, 0)
     st.session_state["sim_promo"], st.session_state["sim_price"] = promo, SHELF
     st.session_state["sim_move"] = 0
+    if PRESETS[name][0] is not None:
+        st.session_state.pop("sim_exact", None)
     st.session_state["sim_version"] = st.session_state.get("sim_version", 0) + 1     # drops single-week edits
     st.session_state["sim_preset"] = name
     st.session_state["sim_name"] = "My scenario" if name == BASE_NAME else name
@@ -42,16 +56,15 @@ st.session_state.setdefault("saved", {})
 st.session_state.setdefault("sim_name", "My scenario")
 
 ui.header("Section 2 · Simulate a plan", "Test a plan before you spend it",
-          "Start from the current plan (the same weeks a year earlier, at today's shelf price) or a preset, change spend, price "
-          "and promotions, and see what happens to revenue and profit. Every result is a range, and the tool tells you when a "
-          "plan leaves what the data can support.")
+          "Pick a starting point, change spend, price or promotions, and read the verdict. The current plan repeats the same "
+          "weeks a year earlier at today's shelf price.")
+ui.data_strip()
 
 st.markdown("**Start from**")
 pcols = st.columns(len(PRESETS))
 for col, name in zip(pcols, PRESETS):
-    active = st.session_state.get("sim_preset") == name
     col.button(name, key=f"preset_{name}", on_click=apply_preset, args=(name,), width="stretch",
-               type="primary" if active else "secondary")
+               type="primary" if st.session_state.get("sim_preset") == name else "secondary")
 
 left, right = st.columns([0.92, 1.6], gap="large")
 
@@ -62,11 +75,12 @@ with left:
                          help="The plan starts on 30 Dec 2024, the week after the data end.")
         base = ui.get_baseline(weeks)
 
-        st.markdown("**Media spend** · change against the current plan, every week")
+        st.markdown("**Media spend** · % change against the current plan, every week")
         factors, zones = {}, {}
         for ch, label in CHANNELS.items():
-            v = st.slider(label, -50, 50, step=5, format="%+d%%", key=f"sim_{ch}")
-            factors[ch] = 1 + v / 100
+            v = st.slider(label, -100 if ch == "tv" else -50, 50, step=1, format="%+d%%", key=f"sim_{ch}")
+            exact = st.session_state.get("sim_exact", {}).get(ch)
+            factors[ch] = 1 + (exact if exact is not None and round(exact) == v and weeks == 12 else v) / 100
             zones[ch] = st.empty()
         plan = scale_plan(base, factors)
 
@@ -85,8 +99,8 @@ with left:
 
         st.markdown("**Price & promotions**")
         price = st.slider("Shelf price (£, without promotion)", 1.30, 1.90, step=0.01, format="£%.2f", key="sim_price",
-                          help=f"Shelf prices in the data: £{model.ranges['regular_price']['min']:.2f} to "
-                               f"£{model.ranges['regular_price']['max']:.2f}. Above that the model extrapolates.")
+                          help=f"Shelf prices in the data: £{PRICE_LO:.2f} to £{PRICE_HI:.2f}, always rising. "
+                               "Outside that range the model extrapolates.")
         promo = st.selectbox("Price promotions", PROMO_OPTIONS, key="sim_promo",
                              help="In the current plan, promotions fall in the same weeks as a year earlier (about 24% off).")
         plan["regular_price"] = price
@@ -98,8 +112,9 @@ with left:
         elif promo.startswith("Deeper"):
             plan["promo_discount"] = np.where(planned, 0.30, 0.0)
 
-        margin = st.slider("Gross margin for profit (assumption)", 10, 60, value=25, step=5, format="%d%%", key="sim_margin",
-                           help="Margin is not in the data. Profit = margin × revenue − advertising.") / 100
+        margin = st.slider("Gross margin for profit (assumption)", 5, 60, value=25, step=5, format="%d%%", key="sim_margin",
+                           help="Margin is not in the data, and revenue is at shelf price, not net of trade terms. "
+                                "Profit = margin × revenue − advertising.") / 100
 
         with st.expander("Edit single weeks"):
             cols = {"week_beg": "Week", **CHANNELS, "regular_price": "Shelf price", "promo_discount": "Promotion % off"}
@@ -118,120 +133,163 @@ with left:
             plan["promo_discount"] = edited["Promotion % off"].to_numpy(dtype=float) / 100
             st.caption("A cell you edit here overrides the controls above until you pick a preset.")
 
-# ================================================================== model run
+# ================================================================== model runs
 try:
     gains, detail = ui.run({BASE_NAME: base, MINE: plan}, BASE_NAME)
 except ValueError as err:
     right.error(f"This plan cannot be calculated: {err}")
     st.stop()
 tab, fcs = detail["model"]
-g, r = gains.loc[MINE], tab.loc[MINE]
+g = gains.loc[MINE]
 fc, fc0 = fcs[MINE], fcs[BASE_NAME]
 flags = fc.flags
 sustained = flags[flags["sustained_out"]]
 weekly_out = flags[flags["weekly_out"]]
 pg = profit_gain(gains, margin).loc[MINE]
+total_spend = fc.totals["media_spend"]
+d_spend = g["delta_spend"]
+same_budget = abs(d_spend) < 0.002 * fc0.totals["media_spend"]
 
-# per-channel zone: the highest / lowest 13-week average the plan holds, against what the brand ever held
+# lever by lever: the effect of each change on its own, against the current plan (both views)
+levers = {}
+for ch, label in CHANNELS.items():
+    if np.abs(plan[ch].to_numpy() - base[ch].to_numpy()).sum() > 1:
+        one = base.copy()
+        one[ch] = plan[ch].to_numpy()
+        levers[label] = one
+if (np.abs(plan["regular_price"].to_numpy() - base["regular_price"].to_numpy()).max() > 1e-6
+        or np.abs(plan["promo_discount"].to_numpy() - base["promo_discount"].to_numpy()).max() > 1e-6):
+    one = base.copy()
+    one[["regular_price", "promo_discount"]] = plan[["regular_price", "promo_discount"]].to_numpy()
+    levers["Price & promotions"] = one
+lever_tab = None
+if levers:
+    lg, _ = ui.run({BASE_NAME: base, **levers}, BASE_NAME)
+    lever_tab = pd.DataFrame({"name": list(levers),
+                              "benchmark": lg.loc[list(levers), "delta_revenue_benchmark"].to_numpy(),
+                              "model": lg.loc[list(levers), "delta_revenue_model"].to_numpy()})
+    if len(levers) > 1:
+        lever_tab.loc[len(lever_tab)] = ["Combined effect (channels amplify each other)",
+                                         g["delta_revenue_benchmark"] - lever_tab["benchmark"].sum(),
+                                         g["delta_revenue_model"] - lever_tab["model"].sum()]
+
+# per-channel data-support line under each slider
 for ch in CHANNELS:
     f = flags[flags["input"] == ch]
     lo, hi = f["sustained_min"].iloc[0], f["sustained_max"].iloc[0]
-    held = f["avg_13w"].max() if f["avg_13w"].max() > hi else f["avg_13w"].min()
-    out = bool(f["sustained_out"].any())
-    status = "<b class='out'>outside</b>" if out else "<b class='in'>inside</b>"
-    zones[ch].html(f"<div class='zone'>Held level {money(held)}/wk · history {money(lo)}–{money(hi)} · {status}</div>")
+    held = f["avg_13w"].max() if f["avg_13w"].max() > hi or f["avg_13w"].min() >= lo else f["avg_13w"].min()
+    status = "<b class='out'>outside</b>" if bool(f["sustained_out"].any()) else "<b class='in'>inside</b>"
+    zones[ch].html(f"<div class='zone'>13-week average in your plan up to {money(held)}/wk · brand has held "
+                   f"{money(lo)}–{money(hi)} · {status}</div>")
 
 # ================================================================== results
 with right:
-    # ---- warnings first
+    price_out = weekly_out[weekly_out["input"].isin(["regular_price", "promo_discount"])]
     if len(sustained):
         names = ", ".join(CHANNELS.get(c, c) for c in sustained["input"].unique())
         worst = sustained.loc[sustained["sustained_excess_pct"].abs().idxmax()]
-        ui.callout("Outside anything the brand has done: read as a what-if, not a forecast",
+        ui.callout("Not supported by the data: read as a what-if, not a forecast",
                    f"<b>{names}</b>: the 13-week average spend goes up to {abs(worst['sustained_excess_pct']):.0f}% "
                    f"{'above the highest' if worst['sustained_excess_pct'] > 0 else 'below the lowest'} level ever held, in "
-                   f"{sustained['week_beg'].nunique()} of {weeks} weeks. The model has no evidence there. Try a smaller change, "
-                   "a shorter horizon, or treat it as the design of a test.", "bad")
-    elif len(weekly_out):
-        names = ", ".join({"regular_price": "Shelf price", "promo_discount": "Promotion discount"}.get(c, CHANNELS.get(c, c))
-                          for c in weekly_out["input"].unique())
-        ui.callout("Some weeks are outside the data", f"<b>{names}</b> in {weekly_out['week_beg'].nunique()} week(s) goes beyond "
-                   "any single week observed. Results are indicative.", "warn")
+                   f"{sustained['week_beg'].nunique()} of {weeks} weeks. Try a smaller change or a shorter horizon, or treat "
+                   "it as the design of a test.", "bad")
+    if len(price_out):
+        what = "The shelf price" if "regular_price" in set(price_out["input"]) else "The promotion discount"
+        ui.callout("Outside the price range in the data", f"{what} goes beyond anything observed (shelf prices £{PRICE_LO:.2f}–"
+                   f"£{PRICE_HI:.2f}). Price effects are the model's weakest numbers; results are indicative.", "warn")
+    ch_weekly = weekly_out[~weekly_out["input"].isin(["regular_price", "promo_discount"])]
+    if len(ch_weekly) and not len(sustained):
+        ui.callout("Some weeks are outside the data", f"{ch_weekly['week_beg'].nunique()} week(s) have spend beyond any single "
+                   "week observed. Results are indicative.", "warn")
 
-    low, high = g["delta_revenue_pct_low"], g["delta_revenue_pct_high"]
-    flat = max(abs(low), abs(high)) < 0.3
-    tone = "" if flat else "good" if low > 0 else "bad" if high < 0 else "warn"
-    if len(sustained):
-        tone = "warn"
-    ui.verdict(f"Revenue against the current plan · {weeks} weeks",
-               "No meaningful change" if flat else f"{pct(low)} to {pct(high)}",
-               "" if flat else f"{money(g['delta_revenue_low'], signed=True)} to {money(g['delta_revenue_high'], signed=True)}. "
-               "Low end: advertising works as published studies find. High end: as our model measured on Arla's data.",
+    s, m_ = g["delta_revenue_pct_benchmark"], g["delta_revenue_pct_model"]
+    flat = max(abs(s), abs(m_)) < 0.3
+    ps, pm = pg["delta_profit_benchmark"], pg["delta_profit_model"]
+    if flat:
+        status, tone = "No meaningful change", ""
+    elif len(sustained):
+        status, tone = "Not supported by the data", "warn"
+    elif ps > 0 and pm > 0:
+        status, tone = f"Adds profit in both views at a {margin:.0%} margin", "good"
+    elif ps < 0 and pm < 0:
+        status, tone = f"Loses profit in both views at a {margin:.0%} margin", "bad"
+    else:
+        status, tone = f"Adds profit only {'as our model measured' if pm > 0 else 'at study size'}: test before committing", "warn"
+
+    ui.verdict(f"Verdict · {weeks} weeks against the current plan", status,
+               "" if flat else (f"Revenue <b>{pct(s)}</b> at published-study size ({money(g['delta_revenue_benchmark'], signed=True)}) · "
+                                f"<b>{pct(m_)}</b> as our model measured ({money(g['delta_revenue_model'], signed=True)})"),
                tone)
     st.write("")
 
     k1, k2 = st.columns(2)
-    d_spend = g["delta_spend"]
     with k1:
-        ui.kpi("Advertising budget", money(d_spend, signed=True) if abs(d_spend) >= 500 else "Unchanged",
-               f"{money(fc.totals['media_spend'])} in total", small=True)
+        ui.kpi("Advertising budget", "Unchanged" if same_budget else money(d_spend, signed=True),
+               f"{money(total_spend)} in total over {weeks} weeks", small=True)
     with k2:
-        ui.kpi("Units sold", f"{pct(g['delta_units_pct_low'], 0)} to {pct(g['delta_units_pct_high'], 0)}" if not flat else "≈ 0%",
-               f"{ui.count(fc.totals['units_p50'])} most likely", small=True)
+        ui.kpi(f"Profit at {margin:.0%} margin", "≈ £0" if flat else f"{money(ps, signed=True)} · {money(pm, signed=True)}",
+               "after advertising · study size · as measured", tone if not flat else "", small=True)
     st.write("")
     k3, k4 = st.columns(2)
     with k3:
-        pl, ph_ = pg["delta_profit_low"], pg["delta_profit_high"]
-        ui.kpi(f"Profit at {margin:.0%} margin", f"{money(pl, signed=True)} to {money(ph_, signed=True)}" if abs(pl) + abs(ph_) > 1000 else "≈ £0",
-               "after advertising, against the current plan", "good" if pl > 0 else "bad" if ph_ < 0 else "warn", small=True)
+        ui.kpi("Units sold", "≈ 0%" if flat else f"{pct(g['delta_units_pct_benchmark'], 1)} · {pct(g['delta_units_pct_model'], 1)}",
+               "study size · as measured", small=True)
     with k4:
-        ui.kpi("Return on media", f"£{fc.totals['media_roi_mean']:.1f}",
-               f"revenue per £ above minimum spend · current plan £{fc0.totals['media_roi_mean']:.1f}", small=True)
+        r = tab.loc[MINE]
+        ui.kpi("Revenue per £ of advertising", f"£{fc.totals['media_roi_mean']:.1f}",
+               f"as measured, above minimum spend · current plan £{fc0.totals['media_roi_mean']:.1f}", small=True)
 
     # ---- what this means
     bullets = []
-    model_ci = (r["delta_revenue_p5"], r["delta_revenue_p95"])
-    if not flat:
-        if low > 0:
-            bullets.append(f"<b>The gain is robust.</b> It stays positive even if advertising works only as well as published "
-                           f"studies find ({pct(low)}), and the model's 90% interval ({money(model_ci[0], signed=True)} to "
-                           f"{money(model_ci[1], signed=True)}) excludes zero.")
-        elif high < 0:
-            bullets.append(f"<b>This plan loses revenue under both views</b> ({pct(low)} to {pct(high)}).")
-        else:
-            bullets.append(f"<b>The result depends on how strong advertising really is:</b> {pct(high if abs(high) > abs(low) else low)} "
-                           f"as our model measured, {pct(low if abs(high) > abs(low) else high)} at literature size. "
-                           "Test before committing the budget.")
-    by = (fc.contributions.groupby("component")["revenue_mean"].sum() - fc0.contributions.groupby("component")["revenue_mean"].sum())
-    by = by.rename(index={"base": "Base (price, promotions, carry-over)", **CHANNELS})
-    movers = by[by.abs() > 0.05 * max(by.abs().max(), 1)].sort_values(key=np.abs, ascending=False).head(2)
-    if len(movers) and not flat:
-        bullets.append("<b>Where it comes from:</b> " + " and ".join(f"{n} {money(v, signed=True)}" for n, v in movers.items()) + ".")
-    if abs(d_spend) > 0.01 * fc0.totals["media_spend"] and not np.isnan(r["roi_vs_baseline"]):
-        per = r["roi_vs_baseline"]                     # change in revenue per £ change in media budget
-        if d_spend > 0:
-            gain = margin * per - 1
-            bullets.append(f"<b>Each extra £ brings £{per:.2f} of revenue;</b> at a {margin:.0%} margin that is "
-                           f"{'+' if gain >= 0 else '−'}£{abs(gain):.2f} of profit per £, so the extra spend "
-                           f"{'pays back' if gain > 0 else 'does not pay back'}.")
-        else:
-            keep = 1 - margin * per
-            bullets.append(f"<b>Each £ saved costs £{per:.2f} of revenue;</b> at a {margin:.0%} margin you "
-                           f"{'keep' if keep >= 0 else 'lose'} £{abs(keep):.2f} of profit per £ saved, so the cut "
-                           f"{'pays' if keep > 0 else 'does not pay'} in profit terms.")
-    if abs(price - SHELF) >= 0.005:
-        bullets.append(f"<b>Shelf price £{price:.2f} ({pct((price / SHELF - 1) * 100)}):</b> units respond clearly to price "
-                       f"({ui.pval(coef.loc['regular_price', 'p_value'])}), but demand is not very price-sensitive, so the revenue "
-                       "effect is small and not statistically clear. Test it in one region first.")
-    if promo != PROMO_OPTIONS[0]:
-        bullets.append("<b>Promotions:</b> in the data they add volume (+6% units) but cost revenue (−3.7%), both statistically "
-                       "significant. Fewer or shallower promotions trade units for revenue.")
-    if len(sustained):
-        bullets.append("<b>Beyond past spend levels:</b> the model's curves were only observed within historical held levels. "
-                       "Read the numbers as the design of a test, not a forecast.")
-    if not bullets:
+    if flat:
         bullets.append("This is the current plan. Pick a preset above or move a slider to see the effect.")
-    ui.callout("What this means", ui.ul(bullets), tone if tone else "")
+    else:
+        if len(sustained):
+            bullets.append("<b>The plan holds spend levels the brand never held,</b> so neither view is a forecast. Use it to "
+                           "design a test, not to commit budget.")
+        elif tone == "good":
+            bullets.append("<b>The plan pays in both views,</b> so the decision does not depend on which effect size is right.")
+        elif tone == "warn":
+            bullets.append(f"<b>The two views disagree on profit</b> ({money(ps, signed=True)} at study size, "
+                           f"{money(pm, signed=True)} as measured). A test would settle it.")
+        else:
+            bullets.append("<b>The plan loses profit in both views.</b>")
+        if lever_tab is not None and len(lever_tab):
+            top = lever_tab.reindex(lever_tab["model"].abs().sort_values(ascending=False).index).head(2)
+            bullets.append("<b>Biggest levers:</b> " + "; ".join(
+                f"{r_['name']} {money(r_['benchmark'], signed=True)} to {money(r_['model'], signed=True)}" for _, r_ in top.iterrows()) + ".")
+        if not same_budget and not np.isnan(tab.loc[MINE, "roi_vs_baseline"]):
+            per = tab.loc[MINE, "roi_vs_baseline"]
+            if d_spend > 0:
+                bullets.append(f"<b>Each extra £ brings £{per:.2f} of revenue</b> as measured; it pays back above a "
+                               f"{100 / per:.0f}% margin." if per > 0 else "<b>The extra spend brings no extra revenue.</b>")
+            else:
+                bullets.append(f"<b>Each £ saved costs £{per:.2f} of revenue</b> as measured; cutting pays when your margin is "
+                               f"below {100 / per:.0f}%." if per > 0 else "<b>The cut does not reduce revenue.</b>")
+        if abs(price - SHELF) >= 0.005:
+            bullets.append(f"<b>Shelf price £{price:.2f}:</b> units respond clearly ({ui.pval(coef.loc['regular_price', 'p_value'])}), "
+                           "the revenue effect is not statistically clear. Test in one region first.")
+        if promo != PROMO_OPTIONS[0]:
+            bullets.append("<b>Promotions</b> add volume (+6% units) but cost revenue (−3.7%) in the data; both effects are significant.")
+    ui.callout("What this means", ui.ul(bullets), tone)
+
+    # ---- effect of each change
+    st.markdown("**Effect of each change you made** · revenue over the horizon, against the current plan")
+    if lever_tab is None:
+        st.caption("No change yet: move a slider or pick a preset.")
+    else:
+        lt = lever_tab.copy()
+        lt["lo"], lt["hi"] = lt[["benchmark", "model"]].min(axis=1), lt[["benchmark", "model"]].max(axis=1)
+        y = alt.Y("name:N", sort=lt["name"].tolist(), title=None, axis=alt.Axis(ticks=False, domain=False, labelLimit=280))
+        tip = [alt.Tooltip("name:N", title=" "), alt.Tooltip("benchmark:Q", format=",.0f", title="Study size (£)"),
+               alt.Tooltip("model:Q", format=",.0f", title="As measured (£)")]
+        span = alt.Chart(lt).mark_bar(height=8, cornerRadius=4, color=ui.FAINT, opacity=.4).encode(
+            x=alt.X("lo:Q", title="Change in revenue (£)", axis=alt.Axis(format="~s")), x2="hi:Q", y=y, tooltip=tip)
+        ring = alt.Chart(lt).mark_point(size=150, filled=False, strokeWidth=2.5, color=ui.INK, fill=ui.SURFACE).encode(x="benchmark:Q", y=y, tooltip=tip)
+        dot = alt.Chart(lt).mark_point(size=150, filled=True, color=ui.INK).encode(x="model:Q", y=y, tooltip=tip)
+        zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=ui.MUTED).encode(x="x:Q")
+        ui.chart(span + zero + ring + dot, height=max(110, 42 * len(lt)))
+        st.caption("Each change on its own, everything else as in the current plan. ○ study size · ● as measured.")
 
     # ---- week by week
     measure = st.radio("Week by week", ["Revenue", "Units sold"], horizontal=True, key="sim_measure")
@@ -239,7 +297,7 @@ with right:
     wk = pd.concat([f.weekly[["week_beg", f"{m}_p5", f"{m}_p50", f"{m}_p95"]].set_axis(["week", "low", "likely", "high"], axis=1)
                     .assign(name=n) for n, f in [(BASE_NAME, fc0), (MINE, fc)]])
     cmap = {BASE_NAME: ui.CURRENT, MINE: ui.SCENARIO}
-    base_ch = alt.Chart(wk).encode(x=alt.X("week:T", title=None, axis=alt.Axis(format="%d %b", grid=False)))
+    base_ch = alt.Chart(wk).encode(x=alt.X("week:T", title=None, axis=alt.Axis(format="%d %b %y", grid=False)))
     band = base_ch.mark_area(opacity=.14).encode(y="low:Q", y2="high:Q", color=ui.color_scale(cmap))
     line = base_ch.mark_line(strokeWidth=2.5, interpolate="monotone").encode(
         y=alt.Y("likely:Q", title="£ per week" if m == "revenue" else "Units per week", scale=alt.Scale(zero=False),
@@ -247,28 +305,13 @@ with right:
         tooltip=[alt.Tooltip("name:N", title=" "), alt.Tooltip("week:T", format="%d %b %Y", title="Week"),
                  alt.Tooltip("likely:Q", format=",.0f", title="Most likely"), alt.Tooltip("low:Q", format=",.0f", title="Low (5%)"),
                  alt.Tooltip("high:Q", format=",.0f", title="High (95%)")])
-    ui.chart(band + line, height=290)
-    st.caption("Lines: most likely value, as our model measured. Shaded: 90% range (coefficients and weekly noise).")
+    ui.chart(band + line, height=270)
+    st.caption("As our model measured: line = most likely, shaded = 90% range from coefficient and weekly-noise uncertainty.")
 
-    # ---- by channel
-    d = by.rename("delta").reset_index().rename(columns={"component": "name"})
-    d["name"] = d["name"].astype(str)
-    cols = {**CHANNEL_COLORS, "Base (price, promotions, carry-over)": "#9aa1ab"}
-    bars = alt.Chart(d).mark_bar(height=16, cornerRadius=3).encode(
-        y=alt.Y("name:N", sort=list(cols), title=None, axis=alt.Axis(ticks=False, domain=False, labelLimit=260)),
-        x=alt.X("delta:Q", title=f"Change in revenue over {weeks} weeks (£)", axis=alt.Axis(format="~s")),
-        color=ui.color_scale(cols, legend=False),
-        tooltip=[alt.Tooltip("name:N", title=" "), alt.Tooltip("delta:Q", format=",.0f", title="Change (£)")])
-    zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=ui.MUTED).encode(x="x:Q")
-    st.markdown("**What each driver adds or loses against the current plan**")
-    ui.chart(bars + zero, height=200)
-    st.caption("As our model measured. Channels amplify each other: when one lifts sales, every £ on the others works on a "
-               "larger base, so a channel can add more revenue even when its own spend is cut.")
-
-    # ---- save for comparison
-    a, b = st.columns([2, 1])
+    # ---- save and export
+    a, b, c = st.columns([1.6, 1, 1])
     sname = a.text_input("Name this scenario", key="sim_name", label_visibility="collapsed", placeholder="Scenario name")
-    if b.button("Save for comparison", icon=":material/bookmark_add:", width="stretch", key="sim_save"):
+    if b.button("Save to compare", icon=":material/bookmark_add:", width="stretch", key="sim_save"):
         name = (sname or "My scenario").strip()
         stem, i = (name + " (copy)" if name == BASE_NAME else name), 1
         name = stem
@@ -277,6 +320,9 @@ with right:
             name = f"{stem} ({i})"
         st.session_state["saved"][name] = {"plan": plan.copy(), "weeks": weeks}
         st.toast(f"Saved “{name}”")
+    export = pd.concat([f.weekly.assign(scenario=n) for n, f in fcs.items()])
+    c.download_button("Download CSV", export.to_csv(index=False), file_name="arla_scenario_weekly.csv", mime="text/csv",
+                      icon=":material/download:", width="stretch", key="sim_download")
 
 # ================================================================== comparison
 saved = {n: v["plan"] for n, v in st.session_state["saved"].items() if v["weeks"] == weeks}
@@ -284,31 +330,33 @@ if saved:
     st.divider()
     st.markdown(f"### Your saved scenarios · {weeks} weeks")
     sg, sd = ui.run({BASE_NAME: base, **saved}, BASE_NAME)
-    stab, sfc = sd["model"]
+    sfc = sd["model"][1]
     spg = profit_gain(sg, margin)
     rows, pts = [], []
     for n in saved:
         x = sg.loc[n]
         out = bool(sfc[n].flags["sustained_out"].any())
-        rows.append([f"<b>{n}</b>", money(x["delta_spend"], signed=True) if abs(x["delta_spend"]) >= 500 else "unchanged",
-                     f"{pct(x['delta_revenue_pct_low'])} to {pct(x['delta_revenue_pct_high'])}",
-                     f"{money(x['delta_revenue_low'], signed=True)} to {money(x['delta_revenue_high'], signed=True)}",
-                     f"{money(spg.loc[n, 'delta_profit_low'], signed=True)} to {money(spg.loc[n, 'delta_profit_high'], signed=True)}",
+        rows.append([f"<b>{n}</b>", "unchanged" if abs(x["delta_spend"]) < 0.002 * fc0.totals["media_spend"] else money(x["delta_spend"], signed=True),
+                     f"{pct(x['delta_revenue_pct_benchmark'])} · {pct(x['delta_revenue_pct_model'])}",
+                     f"{money(spg.loc[n, 'delta_profit_benchmark'], signed=True)} · {money(spg.loc[n, 'delta_profit_model'], signed=True)}",
                      ui.badge("outside data", "bad") if out else ui.badge("inside data", "good")])
-        pts.append({"name": n, "low": x["delta_revenue_pct_low"], "high": x["delta_revenue_pct_high"],
+        pts.append({"name": n, "lo": min(x["delta_revenue_pct_benchmark"], x["delta_revenue_pct_model"]),
+                    "hi": max(x["delta_revenue_pct_benchmark"], x["delta_revenue_pct_model"]),
                     "studies": x["delta_revenue_pct_benchmark"], "model": x["delta_revenue_pct_model"]})
-    ui.table(["Scenario", "Budget", "Revenue", "Revenue (£)", f"Profit at {margin:.0%}", "Data support"], rows, numeric={1, 2, 3, 4})
+    ui.table(["Scenario", "Budget", "Revenue · study size · as measured", f"Profit at {margin:.0%} · study size · as measured",
+              "Data support"], rows, numeric={1, 2, 3})
     pdf = pd.DataFrame(pts)
     cmap = dict(zip(pdf["name"], ui.SAVED_COLORS * 4))
     y = alt.Y("name:N", sort=list(pdf["name"]), title=None, axis=alt.Axis(ticks=False, domain=False, labelLimit=260, labelFontSize=13))
     rng = alt.Chart(pdf).mark_bar(height=8, cornerRadius=4, opacity=.35).encode(
-        x=alt.X("low:Q", title="Revenue against the current plan (%)", axis=alt.Axis(format="+.0f")), x2="high:Q", y=y,
+        x=alt.X("lo:Q", title="Revenue against the current plan (%)", axis=alt.Axis(format="+.0f")), x2="hi:Q", y=y,
         color=ui.color_scale(cmap, legend=False))
     ring = alt.Chart(pdf).mark_point(size=170, filled=False, strokeWidth=2.5, opacity=1, fill=ui.SURFACE).encode(
         x="studies:Q", y=y, stroke=alt.Stroke("name:N", scale=alt.Scale(domain=list(cmap), range=list(cmap.values())), legend=None))
     dotm = alt.Chart(pdf).mark_point(size=160, filled=True, opacity=1).encode(x="model:Q", y=y, color=ui.color_scale(cmap, legend=False))
-    ui.chart(rng + dotm + ring + zero, height=max(130, 60 * len(pdf)))
-    st.caption("○ advertising as strong as published studies find · ● as our model measured. The truth is most likely in between.")
+    zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=ui.MUTED).encode(x="x:Q")
+    ui.chart(rng + zero + dotm + ring, height=max(130, 60 * len(pdf)))
+    st.caption("○ published-study size · ● as our model measured.")
     if st.button("Clear saved scenarios", key="sim_clear"):
         st.session_state["saved"] = {}
         st.rerun()
@@ -320,14 +368,9 @@ if others:
 with st.expander("How this simulator works, and its limits", icon=":material/info:"):
     st.markdown(
         "- **Current plan:** spend and promotions of the same weeks a year earlier, at today's shelf price (£1.61).\n"
-        "- **The model:** the final part-2 model (log sales with repeat purchase, per-channel carry-over and diminishing "
-        "returns, trend, seasonality, shelf price and promotion depth), chosen from 20 candidates; 12-week forecasts were "
-        "about 4% off in 2024.\n"
-        "- **Ranges:** 1,000 simulations drawing the coefficients (Newey-West) and weekly noise. The revenue change runs from "
-        "literature-sized advertising effects to the effects as measured, because our digital effects are 2–7× published studies.\n"
-        "- **Data support:** a plan is flagged when it holds a 13-week spend level the brand never held. Influencer spend was only "
-        "ever held between about £18k and £22k a week, so even small sustained increases leave the data on long horizons.\n"
-        "- **Not included:** competitor actions, distribution, margin (an assumption you set), and effects after the last plan week.")
-    st.download_button("Download weekly results (CSV)",
-                       pd.concat([f.weekly.assign(scenario=n) for n, f in fcs.items()]).to_csv(index=False),
-                       file_name="arla_scenario_weekly.csv", mime="text/csv")
+        "- **Two views:** *published-study size* re-estimates the model with each advertising effect tied to the literature "
+        "average; *as measured* is our model as estimated. Our digital effects are 2–7× the literature, so both are shown.\n"
+        "- **Verdict:** decided on profit after advertising at the margin you set, in both views. It never calls a plan safe "
+        "when it holds spend levels the brand never held (13-week averages).\n"
+        "- **Ranges:** 1,000 simulations of the coefficients (Newey-West) and weekly noise.\n"
+        "- **Not included:** competitor actions, distribution, trade terms (revenue is at shelf price), effects after the last week.")

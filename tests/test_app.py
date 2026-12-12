@@ -8,7 +8,7 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parents[1] / "app" / "dashboard.py")
-REC = "Recommended: TV −10%, digital +10%"
+REC = "Recommended 12-week test"
 
 
 def html_text(at) -> str:
@@ -28,7 +28,7 @@ def test_findings_page_shows_results_with_significance():
     assert not at.exception
     text = html_text(at)
     assert "Recommendation" in text and "Significant" in text and "Not significant" in text
-    at.radio(key="roi_mode").set_value("The next £ (10% more spend)").run()
+    at.select_slider(key="margin").set_value(15).run()
     at.radio(key="curve_ch").set_value("influencer").run()
     assert not at.exception
 
@@ -39,14 +39,15 @@ def test_simulator_verdict_and_warning_follow_the_inputs():
 
     at.button(key=f"preset_{REC}").click().run()                         # inside the data at 12 weeks
     text = html_text(at)
-    assert not at.exception and "The gain is robust" in text and "Outside anything" not in text
+    assert not at.exception and "Adds profit in both views" in text and "Not supported" not in text
+    assert "Unchanged" in text                                           # the recommendation keeps the budget
 
     at.radio(key="sim_weeks").set_value(52).run()                        # influencer held above any past level
-    assert not at.exception and "Outside anything the brand has done" in html_text(at)
+    assert not at.exception and "Not supported by the data" in html_text(at)
 
-    at.radio(key="sim_weeks").set_value(12).run()
+    at.button(key=f"preset_{REC}").click().run()
     at.slider(key="sim_influencer").set_value(50).run()                  # far above past levels at any horizon
-    assert "Outside anything the brand has done" in html_text(at)
+    assert "Not supported by the data" in html_text(at) and "pays in both views" not in html_text(at)
 
     at.button(key="preset_Current plan").click().run()
     assert "No meaningful change" in html_text(at)
@@ -55,10 +56,10 @@ def test_simulator_verdict_and_warning_follow_the_inputs():
 def test_price_promotions_and_budget_move():
     at = simulator()
     at.selectbox(key="sim_promo").set_value("No price promotions").run()
-    assert not at.exception and "Promotions:" in html_text(at)
+    assert not at.exception and "Promotions</b> add volume" in html_text(at)
     at.slider(key="sim_price").set_value(1.70).run()                     # above any shelf price in the data
     text = html_text(at)
-    assert "Shelf price £1.70" in text and "outside the data" in text
+    assert "Shelf price £1.70" in text and "Outside the price range" in text
     at.selectbox(key="sim_to").set_value("tv").run()                     # moving TV to itself is refused, not a crash
     at.slider(key="sim_move").set_value(10).run()
     assert not at.exception and any("Nothing was moved" in w.value for w in at.warning)
