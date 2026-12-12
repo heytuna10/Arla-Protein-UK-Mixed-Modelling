@@ -47,6 +47,13 @@ def apply_preset(name: str) -> None:
     st.session_state["sim_name"] = "My scenario" if name == BASE_NAME else name
 
 
+def changed() -> None:
+    """A manual change leaves the preset: un-highlight it and stop using its name."""
+    if st.session_state.get("sim_preset") and st.session_state.get("sim_name") == st.session_state["sim_preset"]:
+        st.session_state["sim_name"] = "My scenario"
+    st.session_state["sim_preset"] = None
+
+
 def toggle_split() -> None:
     """Switching per-channel digital sliders on starts them at the common digital value, and back."""
     if st.session_state["sim_split"]:
@@ -79,18 +86,18 @@ left, right = st.columns([0.9, 1.6], gap="large")
 # ================================================================== inputs
 with left:
     with st.container(border=True):
-        weeks = st.radio("Planning horizon", [12, 26, 52], format_func=lambda w: f"{w} weeks", horizontal=True, key="sim_weeks",
+        weeks = st.radio("Planning horizon", [12, 26, 52], format_func=lambda w: f"{w} weeks", horizontal=True, key="sim_weeks", on_change=changed,
                          help="The plan starts on 30 Dec 2024, the week after the data end.")
         base = ui.get_baseline(weeks)
         split = st.session_state["sim_split"]
         pct_fmt = "%+d%%"
-        st.slider("TV spend", -100, 50, step=1, format=pct_fmt, key="sim_tv", help="% change against the current plan, every week")
+        st.slider("TV spend", -100, 50, step=1, format=pct_fmt, key="sim_tv", on_change=changed, help="% change against the current plan, every week")
         if not split:
-            st.slider("Digital spend · Instagram, TikTok, influencers", -50, 50, step=1, format=pct_fmt, key="sim_digital",
+            st.slider("Digital spend · Instagram, TikTok, influencers", -50, 50, step=1, format=pct_fmt, key="sim_digital", on_change=changed,
                       help="Same % change on all three. Set them one by one under Advanced.")
-        price = st.slider("Shelf price", 1.30, 1.90, step=0.01, format="£%.2f", key="sim_price",
+        price = st.slider("Shelf price", 1.30, 1.90, step=0.01, format="£%.2f", key="sim_price", on_change=changed,
                           help=f"Shelf prices in the data: £{PRICE_LO:.2f} to £{PRICE_HI:.2f}, always rising.")
-        promo = st.selectbox("Price promotions", PROMO_OPTIONS, key="sim_promo",
+        promo = st.selectbox("Price promotions", PROMO_OPTIONS, key="sim_promo", on_change=changed,
                              help="In the current plan, promotions fall in the same weeks as a year earlier (about 24% off).")
         support = st.empty()
 
@@ -191,12 +198,6 @@ if levers:
 # ================================================================== results
 with right:
     price_out = weekly_out[weekly_out["input"].isin(["regular_price", "promo_discount"])]
-    if len(sustained):
-        worst = sustained.loc[sustained["sustained_excess_pct"].abs().idxmax()]
-        ui.callout("Not supported by the data: a what-if, not a forecast" + (" · try 12 weeks" if weeks > 12 else ""),
-                   f"<b>{', '.join(out_names)}</b>: spend held {abs(worst['sustained_excess_pct']):.0f}% "
-                   f"{'above the highest' if worst['sustained_excess_pct'] > 0 else 'below the lowest'} level the brand ever held "
-                   "for 13 weeks. Try a smaller change or a shorter horizon.", "bad")
     if len(price_out):
         what = "The shelf price" if "regular_price" in set(price_out["input"]) else "The promotion discount"
         ui.callout("Outside the price range in the data", f"{what} goes beyond anything observed (shelf prices £{PRICE_LO:.2f}–"
@@ -220,16 +221,22 @@ with right:
 
     rv, pv_ = g[f"delta_revenue_pct_{v}"], pg[f"delta_profit_{v}"]
     note = "" if flat else f"Checked in both views. Numbers below: {VIEWS[v].lower()}."
+    if len(sustained) and not flat:
+        worst = sustained.loc[sustained["sustained_excess_pct"].abs().idxmax()]
+        note = (f"<b>{', '.join(out_names)}</b>: spend held {abs(worst['sustained_excess_pct']):.0f}% "
+                f"{'above the highest' if worst['sustained_excess_pct'] > 0 else 'below the lowest'} level the brand ever held for "
+                f"13 weeks, so the numbers below are a what-if, not a forecast. "
+                + ("Try 12 weeks or a smaller change." if weeks > 12 else "Try a smaller change."))
     ui.verdict(f"Verdict · {weeks} weeks vs current plan · {margin:.0%} margin", status, note, tone)
     st.write("")
 
     k1, k2, k3 = st.columns(3)
     with k1:
         ui.kpi("Revenue", "≈ 0%" if flat else pct(rv), "" if flat else money(g[f"delta_revenue_{v}"], signed=True),
-               "" if flat else ("good" if rv > 0 else "bad"), small=True)
+               "" if flat or len(sustained) else ("good" if rv > 0 else "bad"), small=True)
     with k2:
         ui.kpi(f"Profit at {margin:.0%}", "≈ £0" if flat else money(pv_, signed=True), "after advertising",
-               "" if flat else ("good" if pv_ > 0 else "bad"), small=True)
+               "" if flat or len(sustained) else ("good" if pv_ > 0 else "bad"), small=True)
     with k3:
         ui.kpi("Advertising budget", "Unchanged" if same_budget else money(d_spend, signed=True),
                f"{money(fc.totals['media_spend'])} over {weeks} weeks", small=True)
@@ -240,7 +247,7 @@ with right:
         bullets.append("This is the current plan. Pick a starting point above or move a slider.")
     else:
         if len(sustained):
-            bullets.append("<b>Spend goes beyond anything the brand has held,</b> so use this to design a test, not to commit budget.")
+            pass                                            # already explained in the verdict
         elif tone == "good":
             bullets.append("<b>Pays in both views,</b> so the decision does not depend on which effect size is right.")
         elif tone == "warn" and ps > 0 and pm > 0:
@@ -255,7 +262,8 @@ with right:
                            "clear. Test in one region first.")
         if promo != PROMO_OPTIONS[0]:
             bullets.append("<b>Promotions</b> add volume (+6% units) but cost revenue (−3.7%); both effects are significant.")
-    ui.callout("What this means", ui.ul(bullets[:2]), tone)
+    if bullets:
+        ui.callout("What this means", ui.ul(bullets[:2]), tone)
 
     # ---- effect of each change
     if lever_tab is not None:
@@ -325,7 +333,7 @@ if saved:
     ui.table(["Scenario", "Budget", "Revenue", f"Profit at {margin:.0%}", "Status"], rows, numeric={1, 2, 3})
     pdf = pd.DataFrame(pts).assign(sign=lambda d: np.where(d["value"] >= 0, "gain", "loss"))
     bars = alt.Chart(pdf).mark_bar(height=18, cornerRadius=3).encode(
-        x=alt.X("value:Q", title="Revenue against the current plan (%)", axis=alt.Axis(format="+.0f")),
+        x=alt.X("value:Q", title="Revenue against the current plan (%)", axis=alt.Axis(format="+.1~f", tickMinStep=1)),
         y=alt.Y("name:N", sort=list(pdf["name"]), title=None, axis=alt.Axis(ticks=False, domain=False, labelLimit=260, labelFontSize=13)),
         color=alt.Color("sign:N", scale=alt.Scale(domain=["gain", "loss"], range=[ui.GOOD, ui.BAD]), legend=None))
     zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=ui.MUTED).encode(x="x:Q")

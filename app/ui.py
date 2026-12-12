@@ -271,11 +271,15 @@ VIEW_SHORT = {"benchmark": "cautious", "model": "model"}
 VIEW_BUTTON = {"benchmark": "Cautious", "model": "Model estimate"}
 
 
-def top(kicker: str, title: str, lead: str, page: str) -> str:
+def top(kicker: str, title: str, lead: str, page: str, switch: bool = True) -> str:
     """Page header with the effect-size switch on the right. Returns the chosen view ("benchmark" or "model").
 
     The choice is kept across pages in `view_pref` (widget state is dropped when a page is left)."""
     pref = st.session_state.setdefault("view_pref", "benchmark")
+    if not switch:                                         # findings page: always the cautious view
+        header(kicker, title, lead)
+        data_strip()
+        return "benchmark"
     key = f"view_{page}"
     st.session_state.setdefault(key, pref)
 

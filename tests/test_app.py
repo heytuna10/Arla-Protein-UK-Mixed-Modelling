@@ -80,12 +80,20 @@ def test_saved_scenarios_are_compared():
 
 def test_view_switch_and_per_channel_sliders():
     at = AppTest.from_file(APP, default_timeout=120).run()
-    at.segmented_control(key="view_findings").set_value("model").run()      # as measured: larger digital returns
-    assert not at.exception and at.session_state["view_pref"] == "model"
+    assert not at.exception and not at.get("segmented_control")             # findings: cautious view only, no switch
     at.switch_page("views/simulate.py").run()
-    assert not at.exception and at.session_state["view_simulate"] == "model"  # the choice follows to the simulator
+    at.segmented_control(key="view_simulate").set_value("model").run()
+    assert not at.exception and at.session_state["view_pref"] == "model"
     at.button(key=f"preset_{REC}").click().run()
     at.toggle(key="sim_split").set_value(True).run()
     assert at.slider(key="sim_influencer").value == 10                       # starts from the common digital value
     at.slider(key="sim_influencer").set_value(50).run()
     assert not at.exception and "Not supported by the data" in html_text(at)
+
+
+def test_manual_change_leaves_the_preset():
+    at = simulator()                                                         # opens on the recommendation
+    at.radio(key="sim_weeks").set_value(52).run()
+    assert not at.exception and at.session_state["sim_preset"] is None
+    assert at.session_state["sim_name"] == "My scenario"
+    assert "what-if, not a forecast" in html_text(at)

@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import ui
+from arla_mmm.interface import profit_gain
 from ui import CHANNELS, DIGITAL, DRIVER_COLORS, VIEWS, money, pct
 
 T = ui.get_tables()
@@ -43,6 +44,10 @@ def pays(ch: str, mode: str, margin: float) -> float:
     return float((r * margin > 1).mean())
 
 
+def likely(x: float) -> str:
+    return ">99%" if x > .99 else "<1%" if x < .01 else f"{x:.0%}"
+
+
 def gbp(v: float) -> str:
     return f"£{v:.1f}" if v < 100 else f"£{v:.0f}"
 
@@ -54,7 +59,7 @@ years = f"{hist['week_beg'].dt.year.min()}–{hist['week_beg'].dt.year.max()}"
 
 # ================================================================== header
 v = ui.top(f"Arla Protein UK · Marketing mix model · {years}", "Where the next £ of marketing earns the most",
-           "Every effect is tested for statistical significance; open the tabs for the evidence.", "findings")
+           "The recommendation first, the evidence in the tabs. All figures use the cautious effect sizes.", "findings", switch=False)
 o = "model" if v == "benchmark" else "benchmark"
 med = {c: nq(c, v, .5) for c in CHANNELS}
 dig_lo, dig_hi = min(med[c] for c in DIGITAL), max(med[c] for c in DIGITAL)
@@ -65,18 +70,23 @@ base12 = ui.get_baseline(12)
 rec = ui.recommended_change(base12)
 gains, rec_detail = ui.run({"Current plan": base12, "Recommended": ui.recommended_plan(base12)}, "Current plan")
 g = gains.loc["Recommended"]
+gm = gains.loc["Recommended"]
+rec_profit = profit_gain(gains, 0.25).loc["Recommended", f"delta_profit_{v}"]
 
 ui.hero("Recommendation · 12-week test · budget unchanged",
         "Move 10% of the TV budget into Instagram, TikTok and influencers.",
-        f"Expected: <b>{pct(g[f'delta_revenue_pct_{v}'])} revenue</b> ({money(g[f'delta_revenue_{v}'], signed=True)}) over "
-        f"12 weeks for the same spend ({ui.VIEW_SHORT[v]} view). Digital beats TV on the next £ in "
-        f"{'both views, so the direction holds; the 12-week test measures the size' if both_views else 'this view only'}.")
+        f"Expected over 12 weeks, same spend: <b>{money(rec_profit, signed=True)} profit</b> at an assumed 25% margin "
+        f"({pct(g[f'delta_revenue_pct_{v}'])} revenue, {money(g[f'delta_revenue_{v}'], signed=True)}). Digital beats TV in "
+        f"{'every model we tried' if both_views else 'this view only'}, so the direction is solid; the size is not. "
+        "Run it in some regions and not others to measure it.")
 st.page_link("views/simulate.py", label="Try it, or your own plan, in the simulator", icon=":material/arrow_forward:")
 st.write("")
 
 c1, c2, c3 = st.columns(3)
 with c1:
-    ui.kpi("Digital · revenue per extra £", f"{gbp(dig_lo)}–{gbp(dig_hi)}", "range across Instagram, TikTok and influencers · next 12 weeks", "good")
+    lo_ch, hi_ch = (lab(min(DIGITAL, key=med.get)), lab(max(DIGITAL, key=med.get)))
+    ui.kpi("Digital · revenue per extra £", f"{gbp(dig_lo)} to {gbp(dig_hi)}",
+           f"{lo_ch} lowest, {hi_ch} highest · next 12 weeks", "good")
 with c2:
     ui.kpi("TV · revenue per extra £", gbp(med["tv"]),
            f"{roi.loc['tv', 'share of media spend %']:.0f}% of the budget, lowest return of the five channels")
@@ -84,7 +94,7 @@ with c3:
     ui.kpi("Price promotions · revenue", pct(ph.loc["revenue %", "estimate"]),
            f"{money(ph.loc['revenue £m', 'estimate'] * 1e6, signed=True)} over {years}, for "
            f"{pct(ph.loc['units %', 'estimate'])} units", "bad")
-st.caption("All three are statistically significant (every channel effect p < 0.001; promotion revenue range excludes zero).")
+st.write("")
 
 tab_ch, tab_price = st.tabs(["Channels", "Price & promotions"])
 
@@ -130,11 +140,11 @@ with tab_ch:
         pr = pays(ch, v, margin)
         rows.append([f"<b>{lab(ch)}</b>", f"{roi.loc[ch, 'share of media spend %']:.0f}%",
                      ui.with_rng(gbp(med[ch]), gbp(nq(ch, v, .05)), gbp(nq(ch, v, .95))),
-                     ui.badge(f"Yes · {pr:.0%} likely", "good") if pr > .9 else
-                     ui.badge(f"Probably · {pr:.0%} likely", "warn") if pr > .5 else ui.badge(f"No · {pr:.0%} likely", "bad")])
+                     ui.badge(f"Yes · {likely(pr)} likely", "good") if pr > .9 else
+                     ui.badge(f"Probably · {likely(pr)} likely", "warn") if pr > .5 else ui.badge(f"No · {likely(pr)} likely", "bad")])
     ui.table(["Channel", "Share of budget", "Revenue per extra £ (90% range)", f"Pays back at {margin:.0%}?"], rows, numeric={1, 2})
-    st.caption("Every channel effect is statistically significant (p < 0.001; details under “How reliable is this?”). "
-               "“Likely” = share of 1,000 simulated models in which the next £ pays back at your margin.")
+    st.caption("Every channel effect is statistically significant: it exists. How big it is is less certain (see “Too good to be "
+               "true?”). “Likely” = share of 1,000 simulated models in which the next £ pays back at your margin.")
 
     st.markdown("#### Look deeper")
     with st.expander("Where weekly sales come from", icon=":material/stacked_line_chart:"):
@@ -196,9 +206,11 @@ with tab_ch:
         ui.chart(bars + wh + tx + bm.mark_rule(color=ui.MUTED, strokeDash=[5, 4]).encode(x="x:Q")
                  + bm.mark_text(align="left", dx=5, dy=-8, color=ui.MUTED, fontSize=11).encode(x="x:Q", y=alt.value(0), text="t:N"),
                  height=230)
+        mm = {c: nq(c, "model", .5) for c in CHANNELS}
         st.caption("TV and in-store match the literature (Sethuraman, Tellis & Briesch 2011); digital is 2–7× higher and we could not "
-                   "explain the gap away. That is why the dashboard defaults to published-study size, and why digital still beats "
-                   "TV in that cautious view.")
+                   f"explain the gap away. Taken at face value, our model would put digital at {gbp(min(mm[c] for c in DIGITAL))} to "
+                   f"{gbp(max(mm[c] for c in DIGITAL))} per extra £ and the recommendation at {pct(gm['delta_revenue_pct_model'])} "
+                   "revenue. We do not plan on that: this page uses the cautious sizes, and the simulator checks both.")
 
 # ================================================================== price & promotions
 with tab_price:
