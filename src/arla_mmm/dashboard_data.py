@@ -140,7 +140,7 @@ def build_tables() -> dict[str, pd.DataFrame]:
     saved = load_model()
     tables["coefficients"] = coefficient_table(saved)
     tables["carryover"] = carryover_table(saved)
-    tables["next_pound"] = next_pound_draws(saved)
+    tables["next_pound"] = next_pound_draws(saved, weeks=12)          # the horizon of the recommended test
 
     ladder = pd.read_csv(ROOT / "results" / "part2" / "model_comparison.csv")
     tables["model_ladder"] = ladder[["model", "description", "r2", "aic", "ho26_mape", "cv_mape", "dw", "lb13_p", "bp_p", "jb_p"]]

@@ -209,6 +209,8 @@ with right:
         status, tone = "No meaningful change", ""
     elif len(sustained):
         status, tone = "Not supported by the data", "warn"
+    elif ps > 0 and pm > 0 and min(ps, pm) < 0.01 * margin * fc0.totals["revenue_mean"]:
+        status, tone = f"Small profit gain for {pct(min(s, m_))} revenue: not worth the risk without a test", "warn"
     elif ps > 0 and pm > 0:
         status, tone = f"Adds profit in both views at a {margin:.0%} margin", "good"
     elif ps < 0 and pm < 0:
@@ -218,7 +220,8 @@ with right:
 
     ui.verdict(f"Verdict · {weeks} weeks against the current plan", status,
                "" if flat else (f"Revenue <b>{pct(s)}</b> at published-study size ({money(g['delta_revenue_benchmark'], signed=True)}) · "
-                                f"<b>{pct(m_)}</b> as our model measured ({money(g['delta_revenue_model'], signed=True)})"),
+                                f"<b>{pct(m_)}</b> as our model measured ({money(g['delta_revenue_model'], signed=True)}). "
+                                "Plan on the first figure. Each view is compared with its own forecast of the current plan."),
                tone)
     st.write("")
 
@@ -249,6 +252,9 @@ with right:
                            "design a test, not to commit budget.")
         elif tone == "good":
             bullets.append("<b>The plan pays in both views,</b> so the decision does not depend on which effect size is right.")
+        elif tone == "warn" and ps > 0 and pm > 0:
+            bullets.append("<b>The profit gain is small next to the revenue at stake</b>, and within the model's uncertainty. "
+                           "Not a reason to change the plan on its own.")
         elif tone == "warn":
             bullets.append(f"<b>The two views disagree on profit</b> ({money(ps, signed=True)} at study size, "
                            f"{money(pm, signed=True)} as measured). A test would settle it.")
@@ -256,8 +262,8 @@ with right:
             bullets.append("<b>The plan loses profit in both views.</b>")
         if lever_tab is not None and len(lever_tab):
             top = lever_tab.reindex(lever_tab["model"].abs().sort_values(ascending=False).index).head(2)
-            bullets.append("<b>Biggest levers:</b> " + "; ".join(
-                f"{r_['name']} {money(r_['benchmark'], signed=True)} to {money(r_['model'], signed=True)}" for _, r_ in top.iterrows()) + ".")
+            bullets.append("<b>Biggest levers</b> (study size · as measured): " + "; ".join(
+                f"{r_['name']} {money(r_['benchmark'], signed=True)} · {money(r_['model'], signed=True)}" for _, r_ in top.iterrows()) + ".")
         if not same_budget and not np.isnan(tab.loc[MINE, "roi_vs_baseline"]):
             per = tab.loc[MINE, "roi_vs_baseline"]
             if d_spend > 0:
@@ -292,10 +298,13 @@ with right:
         st.caption("Each change on its own, everything else as in the current plan. ○ study size · ● as measured.")
 
     # ---- week by week
-    measure = st.radio("Week by week", ["Revenue", "Units sold"], horizontal=True, key="sim_measure")
+    a_, b_ = st.columns(2)
+    measure = a_.radio("Week by week", ["Revenue", "Units sold"], horizontal=True, key="sim_measure")
+    view = b_.radio("View", ["Published-study size", "As our model measured"], horizontal=True, key="sim_view")
+    vf = detail["benchmark" if view.startswith("Published") else "model"][1]
     m = "revenue" if measure == "Revenue" else "units"
     wk = pd.concat([f.weekly[["week_beg", f"{m}_p5", f"{m}_p50", f"{m}_p95"]].set_axis(["week", "low", "likely", "high"], axis=1)
-                    .assign(name=n) for n, f in [(BASE_NAME, fc0), (MINE, fc)]])
+                    .assign(name=n) for n, f in [(BASE_NAME, vf[BASE_NAME]), (MINE, vf[MINE])]])
     cmap = {BASE_NAME: ui.CURRENT, MINE: ui.SCENARIO}
     base_ch = alt.Chart(wk).encode(x=alt.X("week:T", title=None, axis=alt.Axis(format="%d %b %y", grid=False)))
     band = base_ch.mark_area(opacity=.14).encode(y="low:Q", y2="high:Q", color=ui.color_scale(cmap))
@@ -306,7 +315,7 @@ with right:
                  alt.Tooltip("likely:Q", format=",.0f", title="Most likely"), alt.Tooltip("low:Q", format=",.0f", title="Low (5%)"),
                  alt.Tooltip("high:Q", format=",.0f", title="High (95%)")])
     ui.chart(band + line, height=270)
-    st.caption("As our model measured: line = most likely, shaded = 90% range from coefficient and weekly-noise uncertainty.")
+    st.caption(f"{view}: line = most likely, shaded = 90% range from coefficient and weekly-noise uncertainty.")
 
     # ---- save and export
     a, b, c = st.columns([1.6, 1, 1])

@@ -79,7 +79,7 @@ ui.hero("Recommendation · a 12-week test, budget unchanged",
 c1, c2, c3, c4 = st.columns(4)
 with c1:
     ui.kpi("Digital · next £", f"{gbp(dig_lo)} – {gbp(dig_hi)}",
-           "revenue per extra £ over the next year<br>lowest at study size, highest as measured",
+           "revenue per extra £ over the next 12 weeks<br>lowest at study size, highest as measured",
            "good", ui.badge("beats TV in both views", "good"))
 with c2:
     ui.kpi("TV · next £", f"{gbp(tv_m)} – {gbp(tv_s)}",
@@ -89,7 +89,8 @@ with c2:
 with c3:
     ui.kpi("Price promotions", pct(ph.loc["revenue %", "estimate"]) + " revenue",
            f"{money(ph.loc['revenue £m', 'estimate'] * 1e6, signed=True)} over {years} for "
-           f"{pct(ph.loc['units %', 'estimate'])} units · 51 promotion weeks", "bad", ui.sig_badge(p("promo_depth")))
+           f"{pct(ph.loc['units %', 'estimate'])} units · 51 promotion weeks", "bad",
+           ui.badge(f"revenue range {pct(ph.loc['revenue %', 'p5'])} to {pct(ph.loc['revenue %', 'p95'])}", "bad"))
 with c4:
     ui.kpi("Recommended test · 12 weeks", f"{pct(g['delta_revenue_pct_benchmark'])} to {pct(g['delta_revenue_pct_model'])}",
            f"revenue vs current plan, same budget<br>{money(g['delta_revenue_benchmark'], signed=True)} to "
@@ -131,7 +132,7 @@ with tab_ch:
             x="x:Q", y=alt.value(0), text="t:N")
         ui.chart(span + ring + dot + text + rule + rtext, height=270)
         st.caption("○ published-study effect size · ● as our model measured. Revenue from 10% more spend on one channel over the "
-                   "next 52 weeks of the current plan, per extra £. Log scale, so equal gaps are equal ratios.")
+                   "next 12 weeks of the current plan, per extra £ (inside past spend levels, except in-store, which +10% slightly exceeds). Log scale.")
     with right:
         wins = [lab(c) for c in DIGITAL if all(pays(c, m, margin) > .95 for m in VIEWS)]
         tv_view = [{"benchmark": "at published-study size", "model": "as our model measured"}[m] for m in VIEWS if pays("tv", m, margin) > .5]
