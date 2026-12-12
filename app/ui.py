@@ -46,12 +46,11 @@ h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 .kicker {{ text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: {ACCENT}; margin-bottom: .25rem; }}
 .lead {{ font-size: 1.04rem; color: {MUTED}; max-width: 860px; margin: .2rem 0 1.2rem 0; line-height: 1.55; }}
 
-.kpi {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 12px; padding: 16px 18px 14px 18px; height: 100%;
-        box-shadow: 0 1px 2px rgba(16,24,40,.04); }}
+.kpi {{ background: {BG}; border-radius: 12px; padding: 16px 18px 14px 18px; height: 100%; }}
 .kpi .label {{ font-size: .78rem; font-weight: 600; color: {MUTED}; text-transform: uppercase; letter-spacing: .05em; }}
-.kpi .value {{ font-size: 1.75rem; font-weight: 700; color: {INK}; margin: 4px 0 2px 0; letter-spacing: -0.02em; line-height: 1.15; }}
+.kpi .value {{ font-size: 2.1rem; font-weight: 700; color: {INK}; margin: 4px 0 2px 0; letter-spacing: -0.02em; line-height: 1.15; }}
 .kpi .value.good {{ color: {GOOD}; }} .kpi .value.bad {{ color: {BAD}; }} .kpi .value.warn {{ color: {WARN}; }}
-.kpi.sm .value {{ font-size: 1.35rem; }}
+.kpi.sm .value {{ font-size: 1.6rem; }}
 .kpi .sub {{ font-size: .84rem; color: {MUTED}; line-height: 1.4; }}
 .kpi .foot {{ margin-top: 8px; }}
 
@@ -62,8 +61,7 @@ h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 .badge.warn {{ background: #fdf3e3; color: {WARN}; border-color: #f3dcb4; }}
 .badge.neutral {{ background: {SUBTLE}; color: {MUTED}; border-color: {BORDER}; }}
 
-.callout {{ border: 1px solid {BORDER}; border-left: 4px solid {ACCENT}; background: {SURFACE}; border-radius: 10px;
-            padding: 14px 18px; margin: .4rem 0 1rem 0; }}
+.callout {{ border-left: 3px solid {ACCENT}; background: transparent; padding: 4px 0 4px 16px; margin: .4rem 0 1rem 0; }}
 .callout.good {{ border-left-color: {GOOD}; }} .callout.bad {{ border-left-color: {BAD}; }} .callout.warn {{ border-left-color: {WARN}; }}
 .callout .title {{ font-weight: 650; color: {INK}; margin-bottom: 6px; font-size: .95rem; }}
 .callout .body {{ color: {TEXT}; font-size: .92rem; line-height: 1.55; }}
@@ -71,7 +69,7 @@ h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 
 .hero {{ background: linear-gradient(135deg, #0f1b2d 0%, #1f3b63 100%); color: white; border-radius: 14px; padding: 22px 26px; margin: .2rem 0 1.2rem 0; }}
 .hero .k {{ text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: #9cc3f5; }}
-.hero .t {{ font-size: 1.25rem; font-weight: 650; margin: 4px 0 6px 0; color: white; line-height: 1.35; }}
+.hero .t {{ font-size: 1.45rem; font-weight: 650; margin: 4px 0 6px 0; color: white; line-height: 1.35; }}
 .hero .s {{ font-size: .92rem; color: #d5dfec; line-height: 1.5; }}
 
 .verdict {{ border-radius: 14px; padding: 18px 22px; border: 1px solid {BORDER}; background: {SURFACE}; }}
@@ -157,8 +155,25 @@ def sig_badge(p: float) -> str:
 
 # ------------------------------------------------------------------ building blocks
 
-def badge(text: str, tone: str = "neutral") -> str:
-    return f'<span class="badge {tone}">{html.escape(text)}</span>'
+def badge(text: str, tone: str = "neutral", tip: str = "") -> str:
+    t = f' title="{html.escape(tip)}"' if tip else ""
+    return f'<span class="badge {tone}"{t}>{html.escape(text)}</span>'
+
+
+def evidence(p: float) -> str:
+    """Plain-language significance badge; the p-value is in the tooltip and in the reliability table."""
+    tip = f"{pval(p)} · z-test, Newey-West standard errors"
+    if p < 0.05:
+        return badge("Significant", "good", tip)
+    if p < 0.10:
+        return badge("Weakly significant", "warn", tip)
+    return badge("Not significant", "bad", tip)
+
+
+def range_evidence(lo: float, hi: float) -> str:
+    """Significance of a simulated quantity: does its 90% range exclude zero?"""
+    tip = f"90% range {lo:+.1f} to {hi:+.1f}"
+    return badge("Significant", "good", tip) if lo * hi > 0 else badge("Not significant", "bad", tip)
 
 
 def header(kicker: str, title: str, lead: str) -> None:
@@ -251,15 +266,43 @@ def recommended_plan(base):
     return scale_plan(base, {c: 1 + v / 100 for c, v in recommended_change(base).items()})
 
 
+VIEWS = {"benchmark": "Cautious view (published-study effect sizes)", "model": "Model view (likely overstated)"}
+VIEW_SHORT = {"benchmark": "cautious", "model": "model"}
+VIEW_BUTTON = {"benchmark": "Cautious", "model": "Model estimate"}
+
+
+def top(kicker: str, title: str, lead: str, page: str) -> str:
+    """Page header with the effect-size switch on the right. Returns the chosen view ("benchmark" or "model").
+
+    The choice is kept across pages in `view_pref` (widget state is dropped when a page is left)."""
+    pref = st.session_state.setdefault("view_pref", "benchmark")
+    key = f"view_{page}"
+    st.session_state.setdefault(key, pref)
+
+    def sync():
+        if st.session_state[key] is None:                 # clicking the selected option again clears it: keep the old one
+            st.session_state[key] = st.session_state["view_pref"]
+        st.session_state["view_pref"] = st.session_state[key]
+
+    left, right = st.columns([3, 1], vertical_alignment="bottom")
+    with left:
+        header(kicker, title, lead)
+    with right:
+        st.segmented_control(
+            "Effect sizes", list(VIEWS), format_func=VIEW_BUTTON.get, key=key, on_change=sync, width="stretch",
+            help="Cautious: advertising effects sized like published studies. Model estimate: as our model measured them, 2–7× higher for digital and likely overstated. Plan on Cautious; the simulator's verdict checks both.")
+    data_strip()
+    return st.session_state[key] or pref
+
+
 def data_strip() -> None:
     """What the numbers are and are not: shown on both pages."""
     st.html(
-        f"<div style='display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 16px 0'>"
+        f"<div style='display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 18px 0'>"
         + "".join(badge(t, "neutral") for t in [
-            "Data: 156 weeks, Jan 2022 – Dec 2024 (course dataset)",
-            "Revenue = units × price paid at the shelf, not net of trade terms",
+            "Weekly data, Jan 2022 – Dec 2024",
+            "Revenue at shelf price, before trade terms",
             "Profit uses a margin you assume",
-            "Ranges: published-study effect size → as our model measured",
         ]) + "</div>")
 
 

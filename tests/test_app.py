@@ -35,6 +35,8 @@ def test_findings_page_shows_results_with_significance():
 
 def test_simulator_verdict_and_warning_follow_the_inputs():
     at = simulator()
+    assert "Adds profit in both views" in html_text(at)                 # opens on the recommendation
+    at.button(key="preset_Current plan").click().run()
     assert "No meaningful change" in html_text(at)                      # current plan against itself
 
     at.button(key=f"preset_{REC}").click().run()                         # inside the data at 12 weeks
@@ -46,7 +48,7 @@ def test_simulator_verdict_and_warning_follow_the_inputs():
     assert not at.exception and "Not supported by the data" in html_text(at)
 
     at.button(key=f"preset_{REC}").click().run()
-    at.slider(key="sim_influencer").set_value(50).run()                  # far above past levels at any horizon
+    at.slider(key="sim_digital").set_value(50).run()                     # far above past levels at any horizon
     assert "Not supported by the data" in html_text(at) and "pays in both views" not in html_text(at)
 
     at.button(key="preset_Current plan").click().run()
@@ -74,3 +76,16 @@ def test_saved_scenarios_are_compared():
     assert not at.exception
     assert len(at.session_state["saved"]) == 2
     assert "Your saved scenarios" in " ".join(m.value for m in at.markdown)
+
+
+def test_view_switch_and_per_channel_sliders():
+    at = AppTest.from_file(APP, default_timeout=120).run()
+    at.segmented_control(key="view_findings").set_value("model").run()      # as measured: larger digital returns
+    assert not at.exception and at.session_state["view_pref"] == "model"
+    at.switch_page("views/simulate.py").run()
+    assert not at.exception and at.session_state["view_simulate"] == "model"  # the choice follows to the simulator
+    at.button(key=f"preset_{REC}").click().run()
+    at.toggle(key="sim_split").set_value(True).run()
+    assert at.slider(key="sim_influencer").value == 10                       # starts from the common digital value
+    at.slider(key="sim_influencer").set_value(50).run()
+    assert not at.exception and "Not supported by the data" in html_text(at)
