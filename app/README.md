@@ -18,24 +18,49 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
 
 ## The two sections
 
-**1 · What we found** (`views/findings.py`): answer first, evidence on demand.
-- Recommendation banner and four headline numbers: best channel return, TV, price promotions, forecast accuracy.
-- Four tabs, each with a main chart, a "So what" box and "Look deeper" expanders:
-  - *Channels*: revenue per £ (average or next £) with 90% ranges and a break-even line at an assumed margin; table with
-    share of sales, break-even margin and significance; response curves; effects against published studies; synergies tested.
-  - *Price & promotions*: what promotions add and cost, uplift vs. the uplift needed to break even; shelf-price elasticity
-    and +5p in units and revenue, with which effects are and are not statistically clear.
-  - *What drives sales*: weekly decomposition and shares per year.
-  - *How reliable is this*: R², hold-out and back-test errors, residual checks, the 20-model ladder, blind 2024 forecasts,
-    and every coefficient with its Newey-West p-value.
+**1 · What we found** (`views/findings.py`): the answer first, evidence on demand.
+- Recommendation banner (move 10% of the TV budget into Instagram, TikTok and influencers, 12-week test, budget unchanged)
+  and three headline numbers: digital return per extra £, TV return per extra £, price promotions.
+- Two tabs:
+  - *Channels*: bar chart of revenue per extra £ with 90% ranges and a break-even line at an assumed margin; table with
+    "pays back at your margin?" (share of 1,000 simulated models). "Look deeper" expanders: where weekly sales come from,
+    response curves, our effects against published studies.
+  - *Price & promotions*: what promotions add and cost, shelf-price elasticity and +5p in units and revenue.
+- One expander at the bottom, "How reliable is this?": blind 12-week forecasts, the 20-model ladder, residual checks,
+  every coefficient with its Newey-West p-value, and what we can and cannot claim.
 
 **2 · Simulate a plan** (`views/simulate.py`)
-- Presets (current plan, recommended shift, cut TV, no promotions), horizon 12/26/52 weeks.
-- Media sliders with a live "held level vs. history" indicator under each channel; budget move; shelf price; promotions;
-  margin; single-week editor.
-- Results: verdict as a range (literature-sized effects to the effects as measured), budget, units, profit and return on
-  media, an automatic "What this means", weekly chart with bands, what each driver adds, and saved scenarios to compare.
-- Red warning when a plan holds a spend level the brand never held (13-week averages); yellow for single weeks.
+- Opens on the recommended plan. Presets: current plan, recommended test, cut TV 20%, no promotions.
+- Up front: horizon (12/26/52 weeks), TV, digital (Instagram + TikTok + influencers together), shelf price, promotions.
+- Under "Advanced": gross margin, each digital channel separately, in-store, budget move between channels, single-week editor.
+- Results: verdict, revenue / profit / budget cards, "What this means" (at most two lines), what each change does to revenue,
+  week-by-week chart, save scenarios to compare, CSV download.
+- Red warning when a plan holds a spend level the brand never held (13-week average); yellow for the price range.
+
+## The two effect-size views (top-right switch)
+
+Our digital effects are 2–7× those in published studies (Sethuraman, Tellis & Briesch 2011), so every number exists in two views:
+- **Cautious** (default): each advertising effect tied to the literature average. Plan on this one.
+- **Model estimate**: the model as estimated; likely overstated for digital.
+
+The switch changes the numbers shown. The simulator's **verdict is always decided on both views** ("Adds profit in both views",
+"Views disagree", "Not supported by the data", ...), so it never depends on the switch. The choice carries across the two pages.
+
+## Significance
+
+Every effect is tested (z-test, Newey-West standard errors). On the findings page this is stated in one line under the headline
+cards and under the channel table; p-values are in the "How reliable is this?" table and in badge tooltips. Significance says an
+effect exists, not that it pays: the "pays back" column is the payback test.
+
+## Review checklist (Ketan, Paola)
+
+1. `pip install -e . && python -m pytest -q -W ignore` shows 43 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
+2. `streamlit run app/dashboard.py`: the first screen answers "what should we do?" without scrolling on a laptop.
+3. Switch Cautious ↔ Model estimate on both pages: numbers change, the recommendation does not.
+4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Not supported by the data");
+   drag TV to −100% (expect "not worth the risk" or "not supported", never green); save two scenarios and compare.
+5. Numbers agree across screens (budget share, forecast error 4.0%, price elasticity).
+6. Wording: anything a manager would not understand, or any claim we cannot back? Comment on the PR.
 
 ## How it is built
 
