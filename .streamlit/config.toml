@@ -8,3 +8,7 @@ textColor = "#0b0b0b"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false

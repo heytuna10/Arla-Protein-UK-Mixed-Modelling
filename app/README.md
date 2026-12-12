@@ -1,6 +1,7 @@
-# Scenario dashboard (part 3, starter)
+# Arla Protein UK dashboard (part 3)
 
-A starting point for Quentin, Ketan and Paola, built by part 2 on top of `arla_mmm.interface`. It works end to end, and everything in it is yours to change.
+A two-section Streamlit app for managers: first what the model found, then a simulator to test plans. Built on the
+part-2 model; no model logic lives in the app.
 
 ## Run it
 
@@ -12,24 +13,38 @@ pip install -e .
 streamlit run app/dashboard.py
 ```
 
-The browser opens at http://localhost:8501. The fitted model is in the repo (`models/arla_mmm_final.json`), so nothing has to be trained.
+The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_final.json`) and the findings tables
+(`results/part3/*.csv`) are committed, so nothing has to be trained.
 
-## What it does
+## The two sections
 
-- **Inputs.** The current plan is `baseline_plan()`: spend and promotions of the same weeks a year earlier, at today's shelf price, for 12 to 52 weeks. Each scenario scales every channel with a slider, moves a share of one channel's budget to another (exact, total unchanged; the brief's "10% of TV to influencers" is a button), sets the shelf price, and lets you edit single weeks in a table (spend, shelf price, promotion % off; 0 = no promotion).
-- **Scenarios.** Two or three, compared with the current plan.
-- **Outputs.** Units, revenue and revenue per £ of advertising with low / most likely / high (5 / 50 / 95%); a weekly chart with bands; what each channel adds and returns.
-- **Warnings.** A red box when a scenario holds a spend level the brand has never held for 13 weeks (the flag that matters), a yellow one when only single weeks are outside the data.
-- **Profit.** A margin slider (default 20%, an assumption: margin is not in the data), profit after advertising per scenario, profit added and break-even margin per channel.
-- **Help.** A panel at the top explains inputs, bands, the range and the warnings for managers.
-- **Gain as a range.** From `effects="benchmark"` (advertising works as published studies find) to `effects="model"` (as we measured it), because our social and influencer effects are two to seven times larger than the literature.
+**1 · What we found** (`views/findings.py`): answer first, evidence on demand.
+- Recommendation banner and four headline numbers: best channel return, TV, price promotions, forecast accuracy.
+- Four tabs, each with a main chart, a "So what" box and "Look deeper" expanders:
+  - *Channels*: revenue per £ (average or next £) with 90% ranges and a break-even line at an assumed margin; table with
+    share of sales, break-even margin and significance; response curves; effects against published studies; synergies tested.
+  - *Price & promotions*: what promotions add and cost, uplift vs. the uplift needed to break even; shelf-price elasticity
+    and +5p in units and revenue, with which effects are and are not statistically clear.
+  - *What drives sales*: weekly decomposition and shares per year.
+  - *How reliable is this*: R², hold-out and back-test errors, residual checks, the 20-model ladder, blind 2024 forecasts,
+    and every coefficient with its Newey-West p-value.
+
+**2 · Simulate a plan** (`views/simulate.py`)
+- Presets (current plan, recommended shift, cut TV, no promotions), horizon 12/26/52 weeks.
+- Media sliders with a live "held level vs. history" indicator under each channel; budget move; shelf price; promotions;
+  margin; single-week editor.
+- Results: verdict as a range (literature-sized effects to the effects as measured), budget, units, profit and return on
+  media, an automatic "What this means", weekly chart with bands, what each driver adds, and saved scenarios to compare.
+- Red warning when a plan holds a spend level the brand never held (13-week averages); yellow for single weeks.
 
 ## How it is built
 
-- One file, `app/dashboard.py`. It contains no model logic: it builds plans with `baseline_plan`, `scale_plan` and `shift_budget`, calls `gain_range` once per change, `profit_view` and `profit_gain` for the margin, and formats the result. If you need a number the interface does not give you, add it in `src/arla_mmm/interface.py` with a test, not here.
-- Interface documentation: `docs/part2/INTERFACE.md`.
-- A cell edited in the week table keeps its value when a slider moves afterwards. "Reset to current plan" clears sliders, price and edits.
-- `tests/test_app.py` runs the app headless and checks that the warning follows the inputs (`pytest`).
+- `app/dashboard.py`: page config, theme, top navigation. `app/ui.py`: palette, CSS, cards, tables, formatting, cached calls.
+- Simulator numbers come from `arla_mmm.interface` (`baseline_plan`, `scale_plan`, `shift_budget`, `gain_range`, `profit_gain`).
+- Findings numbers come from `arla_mmm.dashboard_data`, written to `results/part3/` by `python scripts/run_dashboard_data.py`
+  (about ten seconds; rerun after the model changes). Significance uses the saved Newey-West covariance.
+- `tests/test_app.py` runs both sections headless (verdict, warnings, presets, saved scenarios); `tests/test_dashboard_data.py`
+  checks the tables.
 
 ## Deploy on Streamlit Community Cloud
 
@@ -39,7 +54,7 @@ Steps in the browser (about five minutes):
 
 1. Go to https://share.streamlit.io and sign in with GitHub. Allow access to the repository when asked.
 2. **Create app** → **Deploy a public app from GitHub**.
-3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `dashboard_starter` (or `main` once it is merged), main file path `app/dashboard.py`.
+3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `main` (or your branch while testing), main file path `app/dashboard.py`.
 4. **Advanced settings** → Python version **3.12**. No secrets are needed.
 5. Choose the app URL, press **Deploy**, and wait for the first build (a few minutes).
 
