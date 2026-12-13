@@ -128,7 +128,7 @@ def build_tables() -> dict[str, pd.DataFrame]:
     tables["price_elasticity"] = I.price_elasticity(m).rename_axis("measure").reset_index()
     ps = I.price_steps(m)
     tables["price_steps"] = ps.rename_axis("step").reset_index()
-    tables["price_context"] = pd.DataFrame([ps.attrs])
+    tables["price_context"] = pd.DataFrame([{**ps.attrs, **price_facts()}])
 
     el = I.elasticities(m)
     el.index = [k for k in CHANNELS]
@@ -153,6 +153,17 @@ def save_tables(tables: dict[str, pd.DataFrame], out: Path = OUT) -> Path:
     for name, df in tables.items():
         df.to_csv(out / f"{name}.csv", index=False)
     return out
+
+
+def price_facts(data: pd.DataFrame | None = None) -> dict:
+    """Facts quoted in the dashboard text: average discount in promotion weeks, and how often the shelf price changed
+    (shelf price rounded to 5p, so the pence noise in the weekly average price is not counted)."""
+    from .features import promo_depth, regular_price
+    data = load_data() if data is None else data
+    level = (regular_price(data) / 0.05).round() * 0.05
+    depth = promo_depth(data)[data["price_promo"] == 1]
+    return {"avg_discount": float((1 - np.exp(-depth)).mean()),
+            "shelf_price_steps": int((level.diff().abs() > 1e-9).sum())}
 
 
 def load_tables(out: Path = OUT) -> dict[str, pd.DataFrame]:

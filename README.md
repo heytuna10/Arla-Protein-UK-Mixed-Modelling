@@ -27,26 +27,26 @@ Deadline for slides and dashboard: 22 Dec 2026, 1pm CET.
 
    Standard errors are Newey-West (robust to autocorrelation); intervals come from 1,000 simulations of the coefficients. Forecast error on the last 26 weeks fell from 11.4% (part 1) to 4.2%. Blind 12-week forecasts, refitted on earlier weeks only at four starting points in 2024, are off by 4.0% on average, with 92% of weeks inside the 90% band.
 3. **Dashboard (part 3).** Two pages built on the part 2 model (no model logic in the app):
-   - *What we found*: the recommendation, three headline numbers, evidence on demand.
-   - *Simulate a plan*: change TV, digital, price and promotions, and read a verdict on revenue and profit.
+   - *Model results*: the recommendation, three headline numbers, evidence on demand.
+   - *Scenario simulator*: change TV, digital, price and promotions, and read a verdict on revenue and profit.
 
 ## Findings
 
-All figures are for the next 12 weeks, per extra £ of spend, in the **cautious view** (each advertising effect sized like published studies). Every channel effect is statistically significant (p < 0.001); 14 of the 15 model terms are significant at 5%.
+All figures are for the next 12 weeks, per extra £ of spend, with the **literature-adjusted estimates** (each channel's long-term elasticity fixed at 0.24, the average of published studies). Every channel effect is statistically significant (p < 0.001); 14 of the 15 model terms are significant at 5%.
 
-| channel | share of budget | revenue per extra £ (cautious) | as our model measured |
+| channel | share of media spend | marginal ROI (literature-adjusted) | model estimates |
 |---|---|---|---|
 | TikTok | 12% | £14.3 | £27.5 |
 | Influencers | 13% | £11.3 | £71.0 |
 | Instagram | 15% | £10.7 | £32.1 |
-| In-store (POS) | 20% | £7.1 | £5.0 |
+| Point-of-sale (POS) | 20% | £7.1 | £5.0 |
 | TV | 39% | £4.3 | £1.8 |
 
 - **Ranking:** digital channels first, in-store promotion second, TV last. It did not change in any robustness check.
-- **Recommendation:** a 12-week test that moves 10% of the TV budget into Instagram, TikTok and influencers, with the total budget unchanged. Expected in the cautious view: +4.4% revenue (about +£579k) and more profit at a 25% margin. The direction holds in both views; the test measures the size.
-- **Price promotions buy volume, not revenue:** about +6.2% units but −3.7% revenue (−£5.2m over three years), including the dip the week after. Every discount depth sells about half the extra units it needs to keep revenue flat.
-- **Shelf price:** +1% price means about 0.8% fewer units once repeat purchase settles. A small rise probably adds revenue, but the shelf price moved only four times, always upwards, so treat it as a regional test, not a decision.
-- **Caveat on size:** our digital effects (long-term elasticities of 0.5–1.7) are 2–7× the published average of 0.24 (Sethuraman, Tellis & Briesch 2011); TV and in-store are in line. We could not explain the gap away, so the dashboard shows both views and the verdict always checks both. Plan on the cautious one.
+- **Recommendation:** a 12-week test that moves 10% of the TV budget into Instagram, TikTok and influencers, with the total budget unchanged. Expected with the literature-adjusted estimates: +4.4% revenue (about +£579k) and more profit at a 25% margin. The direction holds in both views; the test measures the size.
+- **Price promotions buy volume, not revenue:** about +6.2% units but −3.7% revenue (−£5.2m over three years), including the lower sales in the week after. Every discount depth sells about half the extra units it needs to keep revenue flat.
+- **Shelf price:** +1% price means about 0.8% fewer units once repeat purchase settles. A small rise probably adds revenue, but the shelf price changed only three times, always upwards, so treat it as a regional test, not a decision.
+- **Caveat on size:** our digital effects (long-term elasticities of 0.5–1.7) are 2–7× the published average of 0.24 (Sethuraman, Tellis & Briesch 2011); TV and in-store are in line. We could not explain the gap away, so the dashboard uses the literature-adjusted estimates by default and the simulator result always checks both. Plan on the literature-adjusted ones.
 - **Not in the data:** margin (an assumption you set in the dashboard), trade terms (revenue is at shelf price), competitor actions and distribution.
 
 Full write-up: [results/part2/SUMMARY.md](results/part2/SUMMARY.md).
@@ -84,9 +84,9 @@ The tests cover the model package, the dashboard tables, and both dashboard page
 
 Checklist for a reviewer (details in [app/README.md](app/README.md)):
 
-1. Tests pass and `streamlit run app/dashboard.py` opens on "What we found". The first screen should answer "what should we do?" without scrolling.
-2. Switch **Cautious ↔ Model estimate** (top right) on both pages: the numbers change, the recommendation does not.
-3. Simulator: press each preset; set the horizon to 52 weeks on the recommended plan (expect "Not supported by the data"); drag TV to −100% (expect a warning, never a green verdict); save two scenarios and compare them.
+1. Tests pass and `streamlit run app/dashboard.py` opens on "Model results". The first screen should answer "what should we do?" without scrolling.
+2. In the simulator, switch **Literature-adjusted ↔ Model** (top right): the numbers change, the result line does not.
+3. Simulator: press each preset; set the horizon to 52 weeks on the recommended plan (expect "Outside the historical range"); drag TV to −100% (expect a warning, never a green verdict); save two scenarios and compare them.
 4. Do the numbers agree across screens, and with the part 1 and part 2 results?
 5. Is any wording unclear to a non-technical manager, or any claim we cannot back up?
 

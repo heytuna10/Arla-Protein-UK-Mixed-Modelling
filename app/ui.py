@@ -17,17 +17,31 @@ except ModuleNotFoundError:      # not installed with `pip install -e .` (e.g. S
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 # ------------------------------------------------------------------ palette
-INK, TEXT, MUTED, FAINT = "#0f1b2d", "#1f2328", "#5b6270", "#8a8f98"
-BORDER, SURFACE, BG, SUBTLE = "#e3e5e8", "#ffffff", "#f6f7f9", "#eef0f3"
-ACCENT, GOOD, BAD, WARN = "#1f5fae", "#147d4e", "#b42318", "#a15c07"
+# Arla Protein brand colours (arlafoods.co.uk/brands/protein, Dec 2026): black, charcoal and light grey, the Arla greens
+# of the logo and a caramel accent. Chart hues checked for colour-blind readers; never put the green next to the caramel.
+INK, TEXT, MUTED, FAINT = "#000000", "#384241", "#6D7474", "#ABB0B0"
+BORDER, SURFACE, BG, SUBTLE = "#EBECEC", "#FFFFFF", "#F5F6F6", "#EBECEC"
+ACCENT, CHART = "#064F26", "#2E9A2A"                 # forest green for the interface, Arla green for chart marks
+GOOD, BAD, WARN = "#158811", "#C0392B", "#D9A21B"
+WARN_TEXT = "#8C6A0E"                                # the ochre is too light for text on white: darker shade for words
+OTHER = "#C9CDCD"                                    # non-digital bars
 
 CHANNELS = {"tv": "TV", "instagram": "Instagram", "tiktok": "TikTok", "influencer": "Influencers",
-            "pos_promotion": "In-store (POS)"}
-CHANNEL_COLORS = {"TV": "#2a78d6", "Instagram": "#eb6834", "TikTok": "#1baf7a", "Influencers": "#eda100",
-                  "In-store (POS)": "#e87ba4"}
-DRIVER_COLORS = {"Base demand": "#c9ccd1", "Growth": "#9aa1ab", "Price promotions": "#7c5cc4", **CHANNEL_COLORS}
-CURRENT, SCENARIO = "#9aa1ab", ACCENT
-SAVED_COLORS = ["#1f5fae", "#7c5cc4", "#0e7490", "#a15c07", "#5b6270"]
+            "pos_promotion": "Point-of-sale (POS)"}
+CHANNEL_COLORS = {"TV": "#2E9A2A", "Instagram": "#2F6FB0", "TikTok": "#7A4FA0", "Influencers": "#C0507A",
+                  "Point-of-sale (POS)": "#C47D47"}      # fixed: a channel has the same colour on every chart
+DRIVER_COLORS = {"Base demand": "#D5D8D8", "Growth": "#ABB0B0", "Price promotions": "#B8890F", **CHANNEL_COLORS}
+CURRENT, SCENARIO = TEXT, "#C47D47"                  # current plan charcoal (dashed), scenario caramel
+
+LOGO = "https://www.arlafoods.fr/UI/img/arla-logo@2x.02d13ae2.png"
+PROTEIN_LOGO = "https://cdn.prod.website-files.com/6835d865e27346b6a3da3fdd/68f211f1a2b72953fb697bd4_protein-logo-new2.png"
+ASSETS = Path(__file__).resolve().parent / "assets"
+
+
+def asset(file: str, url: str) -> str:
+    """A logo: the copy in app/assets/ when it is there, else the brand website's URL."""
+    local = ASSETS / file
+    return str(local) if local.exists() else url
 
 CSS = f"""
 <style>
@@ -41,6 +55,7 @@ h2 {{ font-weight: 650 !important; font-size: 1.35rem !important; margin-top: .6
 h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 .stMarkdown p, .stMarkdown li {{ color: {TEXT}; }}
 [data-testid="stBaseButton-primary"] p {{ color: white !important; }}
+.brand {{ height: 44px; margin: 0 0 .9rem 0; }}
 [data-testid="stCaptionContainer"] p {{ color: {MUTED}; }}
 
 .kicker {{ text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: {ACCENT}; margin-bottom: .25rem; }}
@@ -49,16 +64,16 @@ h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 .kpi {{ background: {BG}; border-radius: 12px; padding: 16px 18px 14px 18px; height: 100%; }}
 .kpi .label {{ font-size: .78rem; font-weight: 600; color: {MUTED}; text-transform: uppercase; letter-spacing: .05em; }}
 .kpi .value {{ font-size: 2.1rem; font-weight: 700; color: {INK}; margin: 4px 0 2px 0; letter-spacing: -0.02em; line-height: 1.15; }}
-.kpi .value.good {{ color: {GOOD}; }} .kpi .value.bad {{ color: {BAD}; }} .kpi .value.warn {{ color: {WARN}; }}
+.kpi .value.good {{ color: {GOOD}; }} .kpi .value.bad {{ color: {BAD}; }} .kpi .value.warn {{ color: {WARN_TEXT}; }}
 .kpi.sm .value {{ font-size: 1.6rem; }}
 .kpi .sub {{ font-size: .84rem; color: {MUTED}; line-height: 1.4; }}
 .kpi .foot {{ margin-top: 8px; }}
 
 .badge {{ display: inline-block; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-right: 4px;
           border: 1px solid transparent; white-space: nowrap; }}
-.badge.good {{ background: #e7f4ec; color: {GOOD}; border-color: #c6e6d3; }}
-.badge.bad {{ background: #fdecea; color: {BAD}; border-color: #f6cdc8; }}
-.badge.warn {{ background: #fdf3e3; color: {WARN}; border-color: #f3dcb4; }}
+.badge.good {{ background: #E8F4E7; color: {GOOD}; border-color: #C3E3C1; }}
+.badge.bad {{ background: #FBECEA; color: {BAD}; border-color: #F2CBC6; }}
+.badge.warn {{ background: #FBF4E2; color: {WARN_TEXT}; border-color: #F0DCA6; }}
 .badge.neutral {{ background: {SUBTLE}; color: {MUTED}; border-color: {BORDER}; }}
 
 .callout {{ border-left: 3px solid {ACCENT}; background: transparent; padding: 4px 0 4px 16px; margin: .4rem 0 1rem 0; }}
@@ -67,14 +82,14 @@ h3 {{ font-weight: 600 !important; font-size: 1.05rem !important; }}
 .callout .body {{ color: {TEXT}; font-size: .92rem; line-height: 1.55; }}
 .callout .body ul {{ margin: 0; padding-left: 1.1rem; }} .callout .body li {{ margin: 2px 0; }}
 
-.hero {{ background: linear-gradient(135deg, #0f1b2d 0%, #1f3b63 100%); color: white; border-radius: 14px; padding: 22px 26px; margin: .2rem 0 1.2rem 0; }}
-.hero .k {{ text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: #9cc3f5; }}
+.hero {{ background: linear-gradient(135deg, #000000 0%, #384241 100%); color: white; border-radius: 14px; padding: 22px 26px; margin: .2rem 0 1.2rem 0; }}
+.hero .k {{ text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: #9FD89B; }}
 .hero .t {{ font-size: 1.45rem; font-weight: 650; margin: 4px 0 6px 0; color: white; line-height: 1.35; }}
-.hero .s {{ font-size: .92rem; color: #d5dfec; line-height: 1.5; }}
+.hero .s {{ font-size: .92rem; color: #D5D8D8; line-height: 1.5; }}
 
 .verdict {{ border-radius: 14px; padding: 18px 22px; border: 1px solid {BORDER}; background: {SURFACE}; }}
-.verdict.good {{ background: #f1f9f4; border-color: #c6e6d3; }} .verdict.bad {{ background: #fdf3f2; border-color: #f6cdc8; }}
-.verdict.warn {{ background: #fdf8ee; border-color: #f3dcb4; }}
+.verdict.good {{ background: #EEF7ED; border-color: #C3E3C1; }} .verdict.bad {{ background: #FBF1F0; border-color: #F2CBC6; }}
+.verdict.warn {{ background: #FCF7EA; border-color: #F0DCA6; }}
 .verdict .k {{ font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: {MUTED}; }}
 .verdict .v {{ font-size: 2rem; font-weight: 700; color: {INK}; letter-spacing: -0.02em; margin: 2px 0; }}
 .verdict .s {{ font-size: .9rem; color: {TEXT}; }}
@@ -111,7 +126,7 @@ def chart(c, height: int | None = None) -> None:
     c = (c.configure(font="Inter, sans-serif", background="transparent")
          .configure_view(stroke=None)
          .configure_axis(labelColor=MUTED, titleColor=MUTED, labelFontSize=12, titleFontSize=12, titleFontWeight=500,
-                         gridColor="#eceef1", domainColor=BORDER, tickColor=BORDER)
+                         gridColor="#F0F1F1", domainColor=BORDER, tickColor=BORDER)
          .configure_legend(labelColor=TEXT, titleColor=MUTED, labelFontSize=12, symbolType="circle")
          .configure_title(color=INK, fontSize=14, fontWeight=600, anchor="start"))
     st.altair_chart(c, theme=None, width="stretch")
@@ -149,7 +164,7 @@ def sig_badge(p: float) -> str:
     if p < 0.05:
         return badge(f"Significant · {pval(p)}", "good")
     if p < 0.10:
-        return badge(f"Weak · {pval(p)}", "warn")
+        return badge(f"Weakly significant · {pval(p)}", "warn")
     return badge(f"Not significant · {pval(p)}", "bad")
 
 
@@ -172,8 +187,9 @@ def evidence(p: float) -> str:
 
 def range_evidence(lo: float, hi: float) -> str:
     """Significance of a simulated quantity: does its 90% range exclude zero?"""
-    tip = f"90% range {lo:+.1f} to {hi:+.1f}"
-    return badge("Significant", "good", tip) if lo * hi > 0 else badge("Not significant", "bad", tip)
+    tip = f"90% interval {lo:+.1f} to {hi:+.1f}"
+    return (badge("90% interval excludes zero", "good", tip) if lo * hi > 0
+            else badge("90% interval includes zero", "bad", tip))
 
 
 def header(kicker: str, title: str, lead: str) -> None:
@@ -266,16 +282,25 @@ def recommended_plan(base):
     return scale_plan(base, {c: 1 + v / 100 for c, v in recommended_change(base).items()})
 
 
-VIEWS = {"benchmark": "Cautious view (published-study effect sizes)", "model": "Model view (likely overstated)"}
-VIEW_SHORT = {"benchmark": "cautious", "model": "model"}
-VIEW_BUTTON = {"benchmark": "Cautious", "model": "Model estimate"}
+VIEWS = {"benchmark": "Literature-adjusted estimates", "model": "Model estimates (digital effects probably overestimated)"}
+VIEW_SHORT = {"benchmark": "literature-adjusted", "model": "model"}
+VIEW_BUTTON = {"benchmark": "Literature-adjusted", "model": "Model"}
 
 
-def top(kicker: str, title: str, lead: str, page: str, switch: bool = True) -> str:
+def digital_vs_literature() -> str:
+    """How many times the literature average our digital long-term elasticities are, e.g. "2 to 7"."""
+    el = get_tables()["elasticities"].set_index("channel")["long-term vs benchmark ×"]
+    lo, hi = el[DIGITAL].min(), el[DIGITAL].max()
+    return f"{lo:.0f} to {hi:.0f}"
+
+
+def top(kicker: str, title: str, lead: str, page: str, switch: bool = True, brand: bool = False) -> str:
     """Page header with the effect-size switch on the right. Returns the chosen view ("benchmark" or "model").
 
     The choice is kept across pages in `view_pref` (widget state is dropped when a page is left)."""
     pref = st.session_state.setdefault("view_pref", "benchmark")
+    if brand:
+        st.image(asset("arla_protein_logo.png", PROTEIN_LOGO), width=170)
     if not switch:                                         # findings page: always the cautious view
         header(kicker, title, lead)
         data_strip()
@@ -293,8 +318,11 @@ def top(kicker: str, title: str, lead: str, page: str, switch: bool = True) -> s
         header(kicker, title, lead)
     with right:
         st.segmented_control(
-            "Effect sizes", list(VIEWS), format_func=VIEW_BUTTON.get, key=key, on_change=sync, width="stretch",
-            help="Cautious: advertising effects sized like published studies. Model estimate: as our model measured them, 2–7× higher for digital and likely overstated. Plan on Cautious; the simulator's verdict checks both.")
+            "Advertising effects", list(VIEWS), format_func=VIEW_BUTTON.get, key=key, on_change=sync, width="stretch",
+            help="Literature-adjusted: the model re-estimated with each channel's long-term elasticity fixed at 0.24, the "
+                 "average of published studies. Model: elasticities as estimated by our model; for digital channels they are "
+                 f"{digital_vs_literature()} times higher and probably overestimated. We recommend planning with the "
+                 "literature-adjusted estimates. The simulator result is computed with both.")
     data_strip()
     return st.session_state[key] or pref
 
@@ -306,7 +334,7 @@ def data_strip() -> None:
         + "".join(badge(t, "neutral") for t in [
             "Weekly data, Jan 2022 – Dec 2024",
             "Revenue at shelf price, before trade terms",
-            "Profit uses a margin you assume",
+            "Profit based on an assumed gross margin",
         ]) + "</div>")
 
 

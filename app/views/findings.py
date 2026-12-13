@@ -1,7 +1,8 @@
-"""Section 1 · What we found: the answer first, the evidence on demand.
+"""Page 1 · Model results: the recommendation first, the evidence on demand.
 
-One return metric throughout: revenue from the NEXT £ on a channel over the next 12 weeks. One effect-size view at a time
-(switch at the top right): published-study size by default, because our digital effects are 2–7× the literature."""
+One return metric throughout: marginal ROI, the revenue from the NEXT £ on a channel over the next 12 weeks. This page uses
+the literature-adjusted estimates only, because our digital elasticities are several times the literature; the simulator
+shows both sets of estimates."""
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -56,10 +57,17 @@ m14 = ladder[ladder["model"].str.startswith("M14")].iloc[0]
 m0 = ladder[ladder["model"].str.startswith("M0")].iloc[0]
 bt_error, bt_cover = bt["abs_pct_error"].mean(), bt["inside_band"].mean() * 100
 years = f"{hist['week_beg'].dt.year.min()}–{hist['week_beg'].dt.year.max()}"
+xlit = ui.digital_vs_literature()                     # e.g. "2 to 7": digital elasticities vs the literature average
+discount = f"{ctx['avg_discount']:.0%}"
+n_steps = int(ctx["shelf_price_steps"])
+bt_origins = bt["origin"].nunique()
+bt_year = pd.to_datetime(bt["origin"]).dt.year.max()
 
 # ================================================================== header
-v = ui.top(f"Arla Protein UK · Marketing mix model · {years}", "Where the next £ of marketing earns the most",
-           "The recommendation first, the evidence in the tabs. All figures use the cautious effect sizes.", "findings", switch=False)
+v = ui.top(f"Arla Protein UK · Marketing mix model · {years}", "Return on marketing investment by channel",
+           f"Results of our marketing mix model on weekly sales, {years} (log sales, with a diminishing-returns curve for each "
+           "channel), using literature-adjusted estimates. The tabs show the details and the statistical tests.",
+           "findings", switch=False, brand=True)
 o = "model" if v == "benchmark" else "benchmark"
 med = {c: nq(c, v, .5) for c in CHANNELS}
 dig_lo, dig_hi = min(med[c] for c in DIGITAL), max(med[c] for c in DIGITAL)
@@ -73,27 +81,28 @@ g = gains.loc["Recommended"]
 gm = gains.loc["Recommended"]
 rec_profit = profit_gain(gains, 0.25).loc["Recommended", f"delta_profit_{v}"]
 
-ui.hero("Recommendation · 12-week test · budget unchanged",
-        "Move 10% of the TV budget into Instagram, TikTok and influencers.",
-        f"Expected over 12 weeks, same spend: <b>{money(rec_profit, signed=True)} profit</b> at an assumed 25% margin "
-        f"({pct(g[f'delta_revenue_pct_{v}'])} revenue, {money(g[f'delta_revenue_{v}'], signed=True)}). Digital beats TV in "
-        f"{'every model we tried' if both_views else 'this view only'}, so the direction is solid; the size is not. "
-        "Run it in some regions and not others to measure it.")
-st.page_link("views/simulate.py", label="Try it, or your own plan, in the simulator", icon=":material/arrow_forward:")
+ui.hero("Recommendation: 12-week test with the same total budget",
+        "Reallocate 10% of the TV budget to Instagram, TikTok and influencers.",
+        f"Expected change over 12 weeks at the same total spend (literature-adjusted estimates): "
+        f"<b>{money(rec_profit, signed=True)} profit</b> at an assumed 25% gross margin "
+        f"({pct(g[f'delta_revenue_pct_{v}'])} revenue, {money(g[f'delta_revenue_{v}'], signed=True)}). Digital channels have a "
+        f"higher marginal ROI than TV {'with both sets of estimates' if both_views else 'with these estimates only'}. "
+        "Running the test in some regions and not in others will measure how large the gain is.")
+st.page_link("views/simulate.py", label="Test this plan, or your own plan, in the simulator", icon=":material/arrow_forward:")
 st.write("")
 
 c1, c2, c3 = st.columns(3)
 with c1:
     lo_ch, hi_ch = (lab(min(DIGITAL, key=med.get)), lab(max(DIGITAL, key=med.get)))
-    ui.kpi("Digital · revenue per extra £", f"{gbp(dig_lo)} to {gbp(dig_hi)}",
-           f"{lo_ch} lowest, {hi_ch} highest · next 12 weeks", "good")
+    ui.kpi("Marginal ROI, digital channels", f"{gbp(dig_lo)} to {gbp(dig_hi)}",
+           f"Lowest ({lo_ch}) and highest ({hi_ch}) of the three digital channels, over 12 weeks", "good")
 with c2:
-    ui.kpi("TV · revenue per extra £", gbp(med["tv"]),
-           f"{roi.loc['tv', 'share of media spend %']:.0f}% of the budget, lowest return of the five channels")
+    ui.kpi("Marginal ROI, TV", gbp(med["tv"]),
+           f"{roi.loc['tv', 'share of media spend %']:.0f}% of media spend, the lowest marginal ROI of the five channels")
 with c3:
-    ui.kpi("Price promotions · revenue", pct(ph.loc["revenue %", "estimate"]),
-           f"{money(ph.loc['revenue £m', 'estimate'] * 1e6, signed=True)} over {years}, for "
-           f"{pct(ph.loc['units %', 'estimate'])} units", "bad")
+    ui.kpi("Revenue effect of price promotions", pct(ph.loc["revenue %", "estimate"]),
+           f"{money(ph.loc['revenue £m', 'estimate'] * 1e6, signed=True)} over {years}, with "
+           f"{pct(ph.loc['units %', 'estimate'])} units sold", "bad")
 st.write("")
 
 tab_ch, tab_price = st.tabs(["Channels", "Price & promotions"])
@@ -102,16 +111,18 @@ tab_ch, tab_price = st.tabs(["Channels", "Price & promotions"])
 with tab_ch:
     left, right = st.columns([1.6, 1], gap="large")
     with right:
-        margin = st.select_slider("Your gross margin (assumption)", [10, 15, 20, 25, 30, 40, 50], value=25, key="margin",
+        margin = st.select_slider("Gross margin (assumption)", [10, 15, 20, 25, 30, 40, 50], value=25, key="margin",
                                   format_func=lambda x: f"{x}%",
-                                  help="Not in the data. The next £ pays for itself when revenue per £ × margin > 1.") / 100
+                                  help="The margin is not in the data. A channel breaks even when marginal ROI × margin is "
+                                       "above 1.") / 100
         wins = [lab(c) for c in DIGITAL if pays(c, v, margin) > .9]
         tv_pays = pays("tv", v, margin) > .5
-        ui.callout("So what", ui.ul([
-            f"<b>At a {margin:.0%} margin</b>, {', '.join(wins) or 'no digital channel'} pay back; TV "
-            + (f"probably pays back too ({pays('tv', v, margin):.0%} likely) but returns the least." if tv_pays else
-             f"does not ({pays('tv', v, margin):.0%} likely)."),
-            "<b>Move budget, don't just add it:</b> the gain comes from the mix, so the total budget can stay the same.",
+        win_txt = (" and ".join([", ".join(wins[:-1]), wins[-1]]) if len(wins) > 1 else wins[0]) if wins else "No digital channel"
+        ui.callout("Implications", ui.ul([
+            f"<b>At a {margin:.0%} margin</b>, {win_txt} break{'s' if len(wins) == 1 else ''} even with a probability above 90%. "
+            f"TV breaks even with a probability of {likely(pays('tv', v, margin))}"
+            + (", but it has the lowest marginal ROI." if tv_pays else "."),
+            "<b>The total budget does not need to increase:</b> the gain comes from a better split between channels.",
         ]), "good")
     with left:
         d = pd.DataFrame([{"name": lab(c), "value": med[c], "lo": nq(c, v, .05), "hi": nq(c, v, .95),
@@ -119,35 +130,40 @@ with tab_ch:
         order = d.sort_values("value", ascending=False)["name"].tolist()
         ratio = dig_lo / med["tv"]
         y = alt.Y("name:N", sort=order, title=None, axis=alt.Axis(labelFontSize=13, labelPadding=8, ticks=False, domain=False))
-        color = alt.Color("kind:N", scale=alt.Scale(domain=["Digital", "Other"], range=[ui.ACCENT, "#b8bdc5"]), legend=None)
-        tip = [alt.Tooltip("name:N", title="Channel"), alt.Tooltip("value:Q", format=".2f", title="Revenue per £ (median)"),
-               alt.Tooltip("lo:Q", format=".2f", title="90% range low"), alt.Tooltip("hi:Q", format=".2f", title="90% range high")]
+        color = alt.Color("kind:N", scale=alt.Scale(domain=["Digital", "Other"], range=[ui.CHART, ui.OTHER]), legend=None)
+        tip = [alt.Tooltip("name:N", title="Channel"), alt.Tooltip("value:Q", format=".2f", title="Marginal ROI (median)"),
+               alt.Tooltip("lo:Q", format=".2f", title="Lower bound (5th percentile)"),
+               alt.Tooltip("hi:Q", format=".2f", title="Upper bound (95th percentile)")]
         bars = alt.Chart(d).mark_bar(height=22, cornerRadiusEnd=4).encode(
-            x=alt.X("value:Q", title="Revenue from the next £ (£)"), y=y, color=color, tooltip=tip)
+            x=alt.X("value:Q", title="Marginal ROI (£ revenue per additional £1)"), y=y, color=color, tooltip=tip)
         whisk = alt.Chart(d).mark_rule(color=ui.INK, opacity=.5).encode(x="lo:Q", x2="hi:Q", y=y)
         text = alt.Chart(d).mark_text(align="left", dx=6, dy=-12, color=ui.INK, fontWeight=600).encode(x="value:Q", y=y, text="label:N")
         be = pd.DataFrame({"x": [1 / margin], "t": [f"break-even at {margin:.0%} margin"]})
         rule = alt.Chart(be).mark_rule(color=ui.BAD, strokeDash=[5, 4], strokeWidth=1.5).encode(x="x:Q")
         rtext = alt.Chart(be).mark_text(align="left", dx=5, dy=-8, color=ui.BAD, fontSize=11).encode(x="x:Q", y=alt.value(0), text="t:N")
-        st.markdown(f"#### Each digital channel returns at least {ratio:.1f}× TV on the next £")
+        st.markdown(f"#### The marginal ROI of each digital channel is at least {ratio:.1f} times that of TV")
         if v == "model":
-            st.html(ui.badge("Model view: digital effects are 2–7× published studies, likely overstated", "warn"))
+            st.html(ui.badge(f"Model estimates: digital elasticities are {xlit} times the literature average and are "
+                             "probably overestimated", "warn"))
         ui.chart(bars + whisk + text + rule + rtext, height=260)
-        st.caption(f"{VIEWS[v]}. Revenue from 10% more spend over the next 12 weeks, per extra £; line = 90% range.")
+        st.caption(f"{VIEWS[v]}. Marginal ROI = extra revenue over 12 weeks from a 10% increase in spend, divided by the extra "
+                   "spend. Black line: 90% interval.")
 
     rows = []
     for ch in CHANNELS:
         pr = pays(ch, v, margin)
         rows.append([f"<b>{lab(ch)}</b>", f"{roi.loc[ch, 'share of media spend %']:.0f}%",
                      ui.with_rng(gbp(med[ch]), gbp(nq(ch, v, .05)), gbp(nq(ch, v, .95))),
-                     ui.badge(f"Yes · {likely(pr)} likely", "good") if pr > .9 else
-                     ui.badge(f"Probably · {likely(pr)} likely", "warn") if pr > .5 else ui.badge(f"No · {likely(pr)} likely", "bad")])
-    ui.table(["Channel", "Share of budget", "Revenue per extra £ (90% range)", f"Pays back at {margin:.0%}?"], rows, numeric={1, 2})
-    st.caption("Every channel effect is statistically significant: it exists. How big it is is less certain (see “Too good to be "
-               "true?”). “Likely” = share of 1,000 simulated models in which the next £ pays back at your margin.")
+                     ui.badge(f"Yes ({likely(pr)})", "good") if pr > .9 else
+                     ui.badge(f"Uncertain ({likely(pr)})", "warn") if pr > .5 else ui.badge(f"No ({likely(pr)})", "bad")])
+    ui.table(["Channel", "Share of media spend", "Marginal ROI (90% interval)", f"Breaks even at {margin:.0%} margin?"], rows,
+             numeric={1, 2})
+    st.caption("All channel effects are significant at p < 0.001: each effect exists, but its size is less certain (see the "
+               "comparison with the literature below). The percentage is the share of 1,000 simulations of the coefficients in "
+               "which the channel breaks even at the chosen margin.")
 
-    st.markdown("#### Look deeper")
-    with st.expander("Where weekly sales come from", icon=":material/stacked_line_chart:"):
+    st.markdown("#### Details")
+    with st.expander("Sales decomposition by driver", icon=":material/stacked_line_chart:"):
         dw = T["decomposition_weekly"].copy()
         names = {"base": "Base demand", "growth": "Growth", "promotions": "Price promotions", **{c: lab(c) for c in CHANNELS}}
         long = dw.melt(id_vars=["week_beg", "sales_units"], value_vars=list(names), var_name="key", value_name="units")
@@ -161,35 +177,35 @@ with tab_ch:
                      alt.Tooltip("units:Q", format=",.0f", title="Units")])
         ui.chart(area + alt.Chart(dw).mark_line(color=ui.INK, strokeWidth=1.2).encode(x="week_beg:T", y="sales_units:Q"), height=320)
         a = yr.loc["all"]
-        st.caption(f"As our model measured; layers add up to actual sales (black line). Influencers: {a['influencer']:.0f}% of units on "
-                   f"{roi.loc['influencer', 'share of media spend %']:.0f}% of the budget; TV: {a['tv']:.0f}% on "
-                   f"{roi.loc['tv', 'share of media spend %']:.0f}%. Underlying growth +{coef.loc['trend', 'estimate'] * 100:.0f}% a "
-                   f"year ({ui.pval(p('trend'))}).")
+        st.caption(f"Model estimates. Shapley decomposition. The areas add up to actual sales (black line). Influencers contribute "
+                   f"{a['influencer']:.0f}% of units with {roi.loc['influencer', 'share of media spend %']:.0f}% of media spend; TV "
+                   f"contributes {a['tv']:.0f}% with {roi.loc['tv', 'share of media spend %']:.0f}%. Trend: "
+                   f"+{coef.loc['trend', 'estimate'] * 100:.0f}% per year ({ui.pval(p('trend'))}).")
 
-    with st.expander("How revenue responds as weekly spend rises", icon=":material/show_chart:"):
+    with st.expander("Response curves (diminishing returns)", icon=":material/show_chart:"):
         rc = T["response_curves"]
         ch = st.radio("Channel", list(CHANNELS), format_func=lab, horizontal=True, key="curve_ch")
         c = rc[rc["channel"] == ch].sort_values("weekly_spend")
         lo_obs, hi_obs, mean_sp = c["observed_min"].iloc[0], c["observed_max"].iloc[0], c["mean_spend"].iloc[0]
         lo_obs = 0 if ch == "tv" else lo_obs
         zone = alt.Chart(pd.DataFrame({"a": [lo_obs], "b": [hi_obs]})).mark_rect(color=ui.SUBTLE, opacity=.9).encode(x="a:Q", x2="b:Q")
-        band = alt.Chart(c).mark_area(color=ui.ACCENT, opacity=.15).encode(
+        band = alt.Chart(c).mark_area(color=ui.CHART, opacity=.15).encode(
             x=alt.X("weekly_spend:Q", title="Weekly spend (£)", axis=alt.Axis(format="~s")), y="p5:Q", y2="p95:Q")
-        line_in = alt.Chart(c[c["in_observed_range"]]).mark_line(color=ui.ACCENT, strokeWidth=3).encode(
+        line_in = alt.Chart(c[c["in_observed_range"]]).mark_line(color=ui.CHART, strokeWidth=3).encode(
             x="weekly_spend:Q", y=alt.Y("incremental_revenue:Q", title="Revenue added per week (£)", axis=alt.Axis(format="~s")),
             tooltip=[alt.Tooltip("weekly_spend:Q", title="Weekly spend", format=",.0f"),
                      alt.Tooltip("incremental_revenue:Q", title="Revenue added", format=",.0f")])
-        line_out = alt.Chart(c).mark_line(color=ui.ACCENT, strokeWidth=1.5, strokeDash=[4, 4]).encode(x="weekly_spend:Q", y="incremental_revenue:Q")
+        line_out = alt.Chart(c).mark_line(color=ui.CHART, strokeWidth=1.5, strokeDash=[4, 4]).encode(x="weekly_spend:Q", y="incremental_revenue:Q")
         avg = alt.Chart(pd.DataFrame({"x": [mean_sp], "t": [f"average {money(mean_sp)}/week"]}))
         ui.chart(zone + band + line_out + line_in + avg.mark_rule(color=ui.INK, strokeDash=[2, 3]).encode(x="x:Q")
                  + avg.mark_text(align="left", dx=5, dy=-6, color=ui.INK, fontSize=11).encode(x="x:Q", y=alt.value(0), text="t:N"),
                  height=280)
         k = carry.loc[ch]
-        st.caption(f"As our model measured. Grey: spend levels seen in {years}; dashed: beyond them. "
-                   f"{k['share_week_of_spend']:.0%} of the effect comes in the week of spend, {k['share_within_4_weeks']:.0%} within "
-                   "four weeks, so a 12-week test is long enough to see it.")
+        st.caption(f"Model estimates. Grey area: spend levels observed in {years}. Dashed line: outside this range "
+                   f"(extrapolation). Carry-over: {k['share_week_of_spend']:.0%} of the effect happens in the week of spend and "
+                   f"{k['share_within_4_weeks']:.0%} within four weeks, so a 12-week test captures most of it.")
 
-    with st.expander("Too good to be true? Our effects against published studies", icon=":material/fact_check:"):
+    with st.expander("Comparison of our elasticities with the literature", icon=":material/fact_check:"):
         e = pd.DataFrame({"name": [lab(c) for c in el.index], "value": el["long-term"].to_numpy(),
                           "low": el["long p5"].to_numpy(), "high": el["long p95"].to_numpy(),
                           "ratio": el["long-term vs benchmark ×"].to_numpy(),
@@ -198,93 +214,100 @@ with tab_ch:
         y = alt.Y("name:N", sort=e.sort_values("value", ascending=False)["name"].tolist(), title=None,
                   axis=alt.Axis(labelFontSize=13, ticks=False, domain=False, labelPadding=8))
         bars = alt.Chart(e).mark_bar(height=20, cornerRadiusEnd=4).encode(
-            x=alt.X("value:Q", title="Long-term advertising elasticity (% sales per 1% more spend)"), y=y,
-            color=alt.Color("kind:N", scale=alt.Scale(domain=["Digital", "Other"], range=[ui.ACCENT, "#b8bdc5"]), legend=None))
+            x=alt.X("value:Q", title="Long-term advertising elasticity (% change in sales for a 1% increase in spend)"), y=y,
+            color=alt.Color("kind:N", scale=alt.Scale(domain=["Digital", "Other"], range=[ui.CHART, ui.OTHER]), legend=None))
         wh = alt.Chart(e).mark_rule(color=ui.INK).encode(x="low:Q", x2="high:Q", y=y)
         tx = alt.Chart(e).mark_text(align="left", dx=8, color=ui.INK, fontWeight=600).encode(x="high:Q", y=y, text="label:N")
-        bm = alt.Chart(pd.DataFrame({"x": [0.24], "t": ["published average 0.24"]}))
+        bm = alt.Chart(pd.DataFrame({"x": [0.24], "t": ["Literature average: 0.24 (Sethuraman, Tellis & Briesch 2011)"]}))
         ui.chart(bars + wh + tx + bm.mark_rule(color=ui.MUTED, strokeDash=[5, 4]).encode(x="x:Q")
                  + bm.mark_text(align="left", dx=5, dy=-8, color=ui.MUTED, fontSize=11).encode(x="x:Q", y=alt.value(0), text="t:N"),
                  height=230)
         mm = {c: nq(c, "model", .5) for c in CHANNELS}
-        st.caption("TV and in-store match the literature (Sethuraman, Tellis & Briesch 2011); digital is 2–7× higher and we could not "
-                   f"explain the gap away. Taken at face value, our model would put digital at {gbp(min(mm[c] for c in DIGITAL))} to "
-                   f"{gbp(max(mm[c] for c in DIGITAL))} per extra £ and the recommendation at {pct(gm['delta_revenue_pct_model'])} "
-                   "revenue. We do not plan on that: this page uses the cautious sizes, and the simulator checks both.")
+        st.caption("TV and point-of-sale elasticities are close to the average in Sethuraman, Tellis & Briesch (2011). Digital "
+                   f"elasticities are {xlit} times higher, and our robustness checks did not explain the difference. For this "
+                   "reason the dashboard uses literature-adjusted estimates by default. With these estimates, digital channels "
+                   "still have a higher marginal ROI than TV. With the model estimates, the marginal ROI of digital would be "
+                   f"{gbp(min(mm[c] for c in DIGITAL))} to {gbp(max(mm[c] for c in DIGITAL))} and the recommendation "
+                   f"{pct(gm['delta_revenue_pct_model'])} revenue; the simulator shows both.")
 
 # ================================================================== price & promotions
 with tab_price:
-    st.markdown("#### Price promotions buy volume, not revenue")
+    st.markdown("#### Price promotions increase units sold but reduce revenue")
     k1, k2, k3 = st.columns(3)
     with k1:
-        ui.kpi("Extra units", pct(ph.loc["units %", "estimate"]), f"from {ph.loc['promo weeks', 'estimate']:.0f} promotion weeks "
-               f"in {years}, about 24% off", "good", ui.evidence(p("promo_depth")))
+        ui.kpi("Extra units", pct(ph.loc["units %", "estimate"]), f"{ph.loc['promo weeks', 'estimate']:.0f} promotion weeks "
+               f"in {years}, average discount about {discount}", "good", ui.evidence(p("promo_depth")))
     with k2:
         ui.kpi("Revenue", pct(ph.loc["revenue %", "estimate"]),
                f"{money(ph.loc['revenue £m', 'estimate'] * 1e6, signed=True)} over three years", "bad",
                ui.range_evidence(ph.loc["revenue %", "p5"], ph.loc["revenue %", "p95"]))
     with k3:
-        ui.kpi("Per promotion week", money(ph.loc["revenue per promo week £k", "estimate"] * 1e3, signed=True),
-               "revenue given up, incl. the dip the week after", "bad", ui.evidence(p("promo_depth_lag1")))
+        ui.kpi("Revenue change per promotion week", money(ph.loc["revenue per promo week £k", "estimate"] * 1e3, signed=True),
+               "Includes the lower sales in the week after the promotion", "bad", ui.evidence(p("promo_depth_lag1")))
     st.write("")
     left, right = st.columns([1.6, 1], gap="large")
     with left:
         pc = T["promotion_curve"]
         d = pd.concat([pd.DataFrame({"discount": pc["discount"], "name": "Extra units sold", "value": pc["total units %"]}),
-                       pd.DataFrame({"discount": pc["discount"], "name": "Extra units needed to keep revenue flat",
+                       pd.DataFrame({"discount": pc["discount"], "name": "Unit uplift needed to keep revenue constant",
                                      "value": pc["units uplift needed to break even %"]})])
-        colors = {"Extra units sold": ui.ACCENT, "Extra units needed to keep revenue flat": "#c9ccd1"}
+        colors = {"Extra units sold": ui.CHART, "Unit uplift needed to keep revenue constant": ui.OTHER}
         ch = alt.Chart(d).mark_bar(cornerRadiusEnd=3).encode(
             x=alt.X("discount:N", title="Discount in one promotion week", sort=pc["discount"].tolist(), axis=alt.Axis(labelAngle=0)),
             xOffset=alt.XOffset("name:N", sort=list(colors)),
             y=alt.Y("value:Q", title="% of a normal week's units"), color=ui.color_scale(colors),
             tooltip=[alt.Tooltip("discount:N"), alt.Tooltip("name:N", title=" "), alt.Tooltip("value:Q", format=".1f", title="%")])
-        st.markdown("**Every discount depth sells about half the extra units it needs**")
+        st.markdown("**At every discount level, the unit uplift is about half of what is needed to keep revenue constant**")
         ui.chart(ch, height=270)
     with right:
-        ui.callout("So what", ui.ul([
-            "<b>Run fewer or shallower promotions</b> in one retailer for 12 weeks and compare.",
-            "<b>Check retailer agreements first:</b> some deals may require promotions, and they are not in the data.",
+        ui.callout("Implications", ui.ul([
+            "<b>Test fewer or smaller discounts</b> with one retailer for 12 weeks and compare with the other retailers.",
+            "<b>Check the agreements with retailers first.</b> Some contracts may require promotions, and this information is "
+            "not in our data.",
         ]), "bad")
 
-    st.markdown("#### A small shelf-price rise probably adds revenue, but the evidence is weak")
+    st.markdown("#### A small increase in shelf price may increase revenue, but the 90% interval includes zero")
     tot = pe.loc["total elasticity (incl. repeat purchase)"]
     s5 = steps.loc["+5p"]
     k1, k2, k3 = st.columns(3)
     with k1:
-        ui.kpi("Price elasticity", f"{tot['estimate']:.2f}", f"+1% shelf price → {abs(tot['estimate']):.1f}% fewer units",
+        ui.kpi("Price elasticity", f"{tot['estimate']:.2f}", f"A 1% higher shelf price reduces units by {abs(tot['estimate']):.1f}%",
                "", ui.evidence(p("regular_price")))
     with k2:
-        ui.kpi(f"Shelf price +5 pence · units", f"{s5['units per week'] / 1e3:+.0f}k / week", "fewer units, clearly", "bad",
+        ui.kpi("Units with a +5p shelf price", f"{s5['units per week'] / 1e3:+.0f}k / week", "Decrease (90% interval below zero)", "bad",
                ui.range_evidence(s5["units p5"], s5["units p95"]))
     with k3:
-        ui.kpi("Shelf price +5 pence · revenue", f"{money(s5['revenue per week £'], signed=True)} / week",
-               f"range {money(s5['revenue p5'], signed=True)} to {money(s5['revenue p95'], signed=True)}", "",
+        ui.kpi("Revenue with a +5p shelf price", f"{money(s5['revenue per week £'], signed=True)} / week",
+               f"90% interval: {money(s5['revenue p5'], signed=True)} to {money(s5['revenue p95'], signed=True)}", "",
                ui.range_evidence(s5["revenue p5"], s5["revenue p95"]))
-    st.caption("The shelf price only moved four times, always up. Treat +5p as a regional test, not a decision.")
+    st.caption(f"In the data, the shelf price changed only {n_steps} times, always upwards, so the price elasticity is "
+               "estimated from little variation. We suggest testing +5p in one region before deciding.")
 
 # ================================================================== reliability (on demand)
 st.write("")
-with st.expander(f"How reliable is this?  ·  blind 12-week forecasts within {bt_error:.1f}%  ·  "
-                 f"{int(coef['significant'].sum())} of {len(coef)} effects significant", icon=":material/verified:"):
+with st.expander(f"Model quality and diagnostics (12-week forecast error {bt_error:.1f}%, "
+                 f"{int(coef['significant'].sum())} of {len(coef)} effects significant)", icon=":material/verified:"):
     k1, k2, k3 = st.columns(3)
     with k1:
-        ui.kpi("Blind 12-week forecasts", f"{bt_error:.1f}% error",
-               f"refitted on earlier weeks only, 4 starts in 2024 · {bt_cover:.0f}% of weeks inside the 90% band", "good", small=True)
+        ui.kpi("Out-of-sample forecast error (12 weeks)", f"{bt_error:.1f}%",
+               f"Model re-estimated on earlier weeks only, {bt_origins} forecast origins in {bt_year}. {bt_cover:.0f}% of weeks "
+               "fall inside the 90% interval.", "good", small=True)
     with k2:
-        ui.kpi("Part 1 baseline → final model", f"{m0['ho26_mape']:.1f}% → {m14['ho26_mape']:.1f}%",
-               "error on the last 26 weeks (used to choose the model, so not a clean test)", small=True)
+        ui.kpi("Forecast error: first model vs. final model", f"{m0['ho26_mape']:.1f}% → {m14['ho26_mape']:.1f}%",
+               "MAPE on the last 26 weeks. These weeks were used to choose the model, so this is not an independent test.",
+               small=True)
     with k3:
         ok = (m14["lb13_p"] > .05) and (m14["bp_p"] > .05) and (m14["jb_p"] > .05)
-        ui.kpi("Residual checks", "Pass" if ok else "Review", "no autocorrelation, constant variance, normal errors",
+        ui.kpi("Residual checks", "Pass" if ok else "Review", "Ljung-Box (autocorrelation), Breusch-Pagan (constant variance) and Jarque-Bera (normality): "
+               + ("all p > 0.05" if ok else "see the model comparison"),
                "good" if ok else "warn", small=True)
 
     left, right = st.columns(2, gap="large")
     short = {"M0": "Part 1 baseline", "M1": "+ trend", "M2": "+ seasonality", "M3": "+ shelf price & promo depth",
              "M4": "+ post-promotion dip", "M5": "+ January", "M6": "carry-over, 1 rate", "M7": "carry-over, 3 rates",
              "M8": "carry-over, 5 rates", "M9": "+ repeat purchase", "M10": "log response curve", "M11": "Hill curve",
-             "M12": "neg.-exp. curve", "M13": "TV as on/off", "M14": "Final model", "M15": "+ TV × influencer",
-             "M16": "+ TV × social", "M17": "+ influencer × social", "M18": "+ POS × promo", "M19": "+ all synergies (rejected)"}
+             "M12": "Negative exponential curve", "M13": "TV as on/off", "M14": "Final model", "M15": "+ TV × influencer",
+             "M16": "+ TV × social", "M17": "+ influencer × social", "M18": "+ POS × promo", "M19": "+ all interactions (rejected)"}
     with left:
         lad = ladder.copy()
         lad["id"] = lad["model"].str.split("_").str[0]
@@ -293,28 +316,31 @@ with st.expander(f"How reliable is this?  ·  blind 12-week forecasts within {bt
         bar = alt.Chart(lad).mark_bar(height=10, cornerRadiusEnd=3).encode(
             y=alt.Y("name:N", sort=lad["name"].tolist(), title=None, axis=alt.Axis(labelFontSize=11, ticks=False, domain=False)),
             x=alt.X("ho26_mape:Q", title="Forecast error on the last 26 weeks (%)"),
-            color=alt.Color("kind:N", scale=alt.Scale(domain=["Final", "Other"], range=[ui.ACCENT, "#d5d8dd"]), legend=None),
+            color=alt.Color("kind:N", scale=alt.Scale(domain=["Final", "Other"], range=[ui.CHART, ui.OTHER]), legend=None),
             tooltip=[alt.Tooltip("description:N", title="Model"), alt.Tooltip("ho26_mape:Q", format=".2f", title="Error %")])
-        st.markdown("**20 models, one change at a time; synergies did not help**")
+        st.markdown(f"**Model selection: {len(ladder)} specifications, adding one element at a time. Interaction effects did not improve the forecast.**")
         ui.chart(bar, height=400)
     with right:
         h24 = hist[hist["week_beg"].dt.year == hist["week_beg"].dt.year.max()]
         base = alt.Chart(bt)
-        band = base.mark_area(color=ui.ACCENT, opacity=.15).encode(
+        band = base.mark_area(color=ui.CHART, opacity=.15).encode(
             x=alt.X("week_beg:T", title=None, axis=alt.Axis(format="%b %Y", grid=False)), y="units_p5:Q", y2="units_p95:Q", detail="origin:T")
-        fc_line = base.mark_line(color=ui.ACCENT, strokeWidth=2).encode(x="week_beg:T", y="units_p50:Q", detail="origin:T")
+        fc_line = base.mark_line(color=ui.CHART, strokeWidth=2).encode(x="week_beg:T", y="units_p50:Q", detail="origin:T")
         act = alt.Chart(h24).mark_line(color=ui.INK, strokeWidth=1.5, point=alt.OverlayMarkDef(size=14, color=ui.INK)).encode(
             x="week_beg:T", y=alt.Y("sales_units:Q", title="Units sold per week", axis=alt.Axis(format="~s")))
-        st.markdown("**Blind forecasts (blue) track what happened in 2024 (black)**")
+        st.markdown(f"**Out-of-sample forecasts for {bt_year} (green) and actual sales (black)**")
         ui.chart(band + fc_line + act, height=400)
 
-    st.markdown("**Is each effect different from zero?**")
+    st.markdown("**Estimated coefficients and significance**")
     rows = [[f"<b>{r['label']}</b>", r["group"], f"{r['estimate']:+.3f}", f"{r['ci90_low']:+.3f} to {r['ci90_high']:+.3f}",
              ui.sig_badge(r["p_value"])] for _, r in coef.iterrows()]
-    ui.table(["Effect", "Group", "Coefficient (log sales)", "90% interval", "Evidence"], rows, numeric={2, 3})
-    st.caption("Newey-West standard errors. Significance says an effect exists, not that it pays: see “Pays back?” on the Channels tab.")
-    ui.callout("What we can and cannot claim", ui.ul([
-        "<b>Can:</b> digital beats TV on the next £ in both views; promotions cost revenue; 12-week forecasts within about 4%.",
-        "<b>Cannot:</b> the exact size of the digital gain; spend levels the brand never held; profit net of trade terms.",
-        "<b>Would settle it:</b> the 12-week test, then reach data, competitor prices and distribution.",
+    ui.table(["Effect", "Group", "Coefficient", "90% interval", "Significance"], rows, numeric={2, 3})
+    st.caption("Newey-West standard errors (robust to autocorrelation). A significant effect is not necessarily profitable: see "
+               "the break-even column in the Channels tab.")
+    ui.callout("Limitations", ui.ul([
+        "<b>Supported by the results:</b> digital channels have a higher marginal ROI than TV with both sets of estimates; "
+        f"price promotions reduce revenue; 12-week forecasts are within about {bt_error:.0f}%.",
+        "<b>Not supported by the data:</b> the exact size of the digital gain; spend levels the brand never held; profit net "
+        "of trade terms.",
+        "<b>Next steps:</b> the 12-week regional test, then reach data, competitor prices and distribution.",
     ]), "warn")

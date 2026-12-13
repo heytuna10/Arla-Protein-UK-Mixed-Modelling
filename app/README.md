@@ -18,7 +18,7 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
 
 ## The two sections
 
-**1 · What we found** (`views/findings.py`): the answer first, evidence on demand.
+**1 · Model results** (`views/findings.py`): the answer first, evidence on demand.
 - Recommendation banner (move 10% of the TV budget into Instagram, TikTok and influencers, 12-week test, budget unchanged)
   and three headline numbers: digital return per extra £, TV return per extra £, price promotions.
 - Two tabs:
@@ -29,7 +29,7 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
 - One expander at the bottom, "How reliable is this?": blind 12-week forecasts, the 20-model ladder, residual checks,
   every coefficient with its Newey-West p-value, and what we can and cannot claim.
 
-**2 · Simulate a plan** (`views/simulate.py`)
+**2 · Scenario simulator** (`views/simulate.py`)
 - Opens on the recommended plan. Presets: current plan, recommended test, cut TV 20%, no promotions.
 - Up front: horizon (12/26/52 weeks), TV, digital (Instagram + TikTok + influencers together), shelf price, promotions.
 - Under "Advanced": gross margin, each digital channel separately, in-store, budget move between channels, single-week editor.
@@ -37,14 +37,15 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
   week-by-week chart, save scenarios to compare, CSV download.
 - Red warning when a plan holds a spend level the brand never held (13-week average); yellow for the price range.
 
-## The two effect-size views (top-right switch)
+## Two sets of estimates (switch at the top right of the simulator)
 
-Our digital effects are 2–7× those in published studies (Sethuraman, Tellis & Briesch 2011), so every number exists in two views:
-- **Cautious** (default): each advertising effect tied to the literature average. Plan on this one.
-- **Model estimate**: the model as estimated; likely overstated for digital.
+Our digital elasticities are 2 to 7 times those in published studies (Sethuraman, Tellis & Briesch 2011), so every number exists twice:
+- **Literature-adjusted** (default): the model re-estimated with each channel's long-term elasticity fixed at 0.24. Plan on this one.
+- **Model**: elasticities as estimated; probably overestimated for digital.
 
-The switch changes the numbers shown. The simulator's **verdict is always decided on both views** ("Adds profit in both views",
-"Views disagree", "Not supported by the data", ...), so it never depends on the switch. The choice carries across the two pages.
+The switch changes the numbers shown. The simulator's **result line is always decided with both sets** ("Profit increases with
+both sets of estimates", "The two sets of estimates disagree", "Outside the historical range", ...), so it never depends on the
+switch. The model results page always uses the literature-adjusted estimates.
 
 ## Significance
 
@@ -56,9 +57,9 @@ effect exists, not that it pays: the "pays back" column is the payback test.
 
 1. `pip install -e . && python -m pytest -q -W ignore` shows 43 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
 2. `streamlit run app/dashboard.py`: the first screen answers "what should we do?" without scrolling on a laptop.
-3. Switch Cautious ↔ Model estimate on both pages: numbers change, the recommendation does not.
-4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Not supported by the data");
-   drag TV to −100% (expect "not worth the risk" or "not supported", never green); save two scenarios and compare.
+3. In the simulator, switch Literature-adjusted ↔ Model (top right): numbers change, the result line does not.
+4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Outside the historical range");
+   drag TV to −100% (expect a warning, never a green result); save two scenarios and compare.
 5. Numbers agree across screens (budget share, forecast error 4.0%, price elasticity).
 6. Wording: anything a manager would not understand, or any claim we cannot back? Comment on the PR.
 

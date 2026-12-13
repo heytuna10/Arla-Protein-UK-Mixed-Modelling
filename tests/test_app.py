@@ -27,7 +27,7 @@ def test_findings_page_shows_results_with_significance():
     at = AppTest.from_file(APP, default_timeout=120).run()
     assert not at.exception
     text = html_text(at)
-    assert "Recommendation" in text and "Significant" in text and "Not significant" in text
+    assert "Recommendation" in text and "Significant" in text and "90% interval includes zero" in text
     at.select_slider(key="margin").set_value(15).run()
     at.radio(key="curve_ch").set_value("influencer").run()
     assert not at.exception
@@ -35,30 +35,30 @@ def test_findings_page_shows_results_with_significance():
 
 def test_simulator_verdict_and_warning_follow_the_inputs():
     at = simulator()
-    assert "Adds profit in both views" in html_text(at)                 # opens on the recommendation
+    assert "Profit increases with both sets of estimates" in html_text(at)                 # opens on the recommendation
     at.button(key="preset_Current plan").click().run()
-    assert "No meaningful change" in html_text(at)                      # current plan against itself
+    assert "Almost no change" in html_text(at)                      # current plan against itself
 
     at.button(key=f"preset_{REC}").click().run()                         # inside the data at 12 weeks
     text = html_text(at)
-    assert not at.exception and "Adds profit in both views" in text and "Not supported" not in text
+    assert not at.exception and "Profit increases with both sets of estimates" in text and "Outside the historical range" not in text
     assert "Unchanged" in text                                           # the recommendation keeps the budget
 
     at.radio(key="sim_weeks").set_value(52).run()                        # influencer held above any past level
-    assert not at.exception and "Not supported by the data" in html_text(at)
+    assert not at.exception and "Outside the historical range" in html_text(at)
 
     at.button(key=f"preset_{REC}").click().run()
     at.slider(key="sim_digital").set_value(50).run()                     # far above past levels at any horizon
-    assert "Not supported by the data" in html_text(at) and "pays in both views" not in html_text(at)
+    assert "Outside the historical range" in html_text(at) and "Profit increases with both" not in html_text(at)
 
     at.button(key="preset_Current plan").click().run()
-    assert "No meaningful change" in html_text(at)
+    assert "Almost no change" in html_text(at)
 
 
 def test_price_promotions_and_budget_move():
     at = simulator()
     at.selectbox(key="sim_promo").set_value("No price promotions").run()
-    assert not at.exception and "Promotions</b> add volume" in html_text(at)
+    assert not at.exception and "Price promotions</b> increase units" in html_text(at)
     at.slider(key="sim_price").set_value(1.70).run()                     # above any shelf price in the data
     text = html_text(at)
     assert "Shelf price £1.70" in text and "Outside the price range" in text
@@ -71,11 +71,11 @@ def test_saved_scenarios_are_compared():
     at = simulator()
     at.button(key=f"preset_{REC}").click().run()
     at.button(key="sim_save").click().run()
-    at.button(key="preset_Cut TV by 20%").click().run()
+    at.button(key="preset_TV budget −20%").click().run()
     at.button(key="sim_save").click().run()
     assert not at.exception
     assert len(at.session_state["saved"]) == 2
-    assert "Your saved scenarios" in " ".join(m.value for m in at.markdown)
+    assert "Saved scenarios" in " ".join(m.value for m in at.markdown)
 
 
 def test_view_switch_and_per_channel_sliders():
@@ -88,7 +88,7 @@ def test_view_switch_and_per_channel_sliders():
     at.toggle(key="sim_split").set_value(True).run()
     assert at.slider(key="sim_influencer").value == 10                       # starts from the common digital value
     at.slider(key="sim_influencer").set_value(50).run()
-    assert not at.exception and "Not supported by the data" in html_text(at)
+    assert not at.exception and "Outside the historical range" in html_text(at)
 
 
 def test_manual_change_leaves_the_preset():
@@ -96,4 +96,4 @@ def test_manual_change_leaves_the_preset():
     at.radio(key="sim_weeks").set_value(52).run()
     assert not at.exception and at.session_state["sim_preset"] is None
     assert at.session_state["sim_name"] == "My scenario"
-    assert "what-if, not a forecast" in html_text(at)
+    assert "extrapolation, not a forecast" in html_text(at)
