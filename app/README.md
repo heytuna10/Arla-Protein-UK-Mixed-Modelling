@@ -55,7 +55,7 @@ effect exists, not that it pays: the "pays back" column is the payback test.
 
 ## Review checklist (Ketan, Paola)
 
-1. `pip install -e . && python -m pytest -q -W ignore` shows 43 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
+1. `pip install -e . && python -m pytest -q -W ignore` shows 44 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
 2. `streamlit run app/dashboard.py`: the first screen answers "what should we do?" without scrolling on a laptop.
 3. In the simulator, switch Literature-adjusted ↔ Model (top right): numbers change, the result line does not.
 4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Outside the historical range");
@@ -80,13 +80,14 @@ Steps in the browser (about five minutes):
 
 1. Go to https://share.streamlit.io and sign in with GitHub. Allow access to the repository when asked.
 2. **Create app** → **Deploy a public app from GitHub**.
-3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `main` (or your branch while testing), main file path `app/dashboard.py`.
+3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `dashboard` until the pull request is merged, then `main`; main file path `app/dashboard.py`.
 4. **Advanced settings** → Python version **3.12**. No secrets are needed.
-5. Choose the app URL, press **Deploy**, and wait for the first build (a few minutes).
+5. Choose the app URL (for example `arla-protein-mmm`), press **Deploy**, and wait for the first build (a few minutes).
+6. After the merge into `main`: in the app's **Settings**, switch the branch to `main` (or delete the app and deploy it again from `main`).
 
 Things to know:
 
-- The repository belongs to Quentin's account. If it does not show up in the list or the deploy is refused, Streamlit needs someone with admin rights on the repo: ask Quentin to deploy, or to add you as an admin collaborator. Deploying from a fork of your own also works.
+- The repository belongs to `heytuna10`, so that account deploys it (Streamlit Community Cloud needs admin rights on the repo). Alternatively, `heytuna10` can make a teammate an admin collaborator, or a teammate can deploy from their own fork.
 - The app redeploys on every push to the chosen branch. Anyone with the link can open it; inputs are per visitor and nothing is stored.
 - Free apps go to sleep after a period without visitors and take about half a minute to wake up. Open the link shortly before a presentation.
 

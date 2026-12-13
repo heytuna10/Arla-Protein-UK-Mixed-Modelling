@@ -72,10 +72,17 @@ python scripts/run_part2.py && python scripts/run_insights.py && python scripts/
 python scripts/run_dashboard_data.py                    # findings tables for the dashboard, about 10 seconds
 ```
 
+## Deploy it
+
+The dashboard runs on Streamlit Community Cloud with no extra setup: the cloud installs `requirements.txt`, reads
+`.streamlit/config.toml` and uses the committed model file and data. The repository owner (`heytuna10`) deploys it at
+https://share.streamlit.io with branch `dashboard` (then `main` after the merge), main file `app/dashboard.py` and
+Python 3.12. Step by step: [app/README.md](app/README.md#deploy-on-streamlit-community-cloud).
+
 ## Test it
 
 ```bash
-python -m pytest -q -W ignore                           # 43 tests, about 1–2 minutes
+python -m pytest -q -W ignore                           # 44 tests, about 1–2 minutes
 ```
 
 The tests cover the model package, the dashboard tables, and both dashboard pages run headless (verdicts, warnings, presets, saved scenarios, the view switch). On some Macs you may see `RuntimeWarning: ... encountered in matmul` messages; they come from the numerical library and are harmless (`-W ignore` hides them).
