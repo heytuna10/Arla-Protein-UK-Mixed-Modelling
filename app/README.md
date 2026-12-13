@@ -1,6 +1,7 @@
-# Scenario dashboard (part 3, starter)
+# Arla Protein UK dashboard (part 3)
 
-A starting point for Quentin, Ketan and Paola, built by part 2 on top of `arla_mmm.interface`. It works end to end, and everything in it is yours to change.
+A two-section Streamlit app for managers: first what the model found, then a simulator to test plans. Built on the
+part-2 model; no model logic lives in the app.
 
 ## Run it
 
@@ -12,24 +13,64 @@ pip install -e .
 streamlit run app/dashboard.py
 ```
 
-The browser opens at http://localhost:8501. The fitted model is in the repo (`models/arla_mmm_final.json`), so nothing has to be trained.
+The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_final.json`) and the findings tables
+(`results/part3/*.csv`) are committed, so nothing has to be trained.
 
-## What it does
+## The two sections
 
-- **Inputs.** The current plan is `baseline_plan()`: spend and promotions of the same weeks a year earlier, at today's shelf price, for 12 to 52 weeks. Each scenario scales every channel with a slider, moves a share of one channel's budget to another (exact, total unchanged; the brief's "10% of TV to influencers" is a button), sets the shelf price, and lets you edit single weeks in a table (spend, shelf price, promotion % off; 0 = no promotion).
-- **Scenarios.** Two or three, compared with the current plan.
-- **Outputs.** Units, revenue and revenue per £ of advertising with low / most likely / high (5 / 50 / 95%); a weekly chart with bands; what each channel adds and returns.
-- **Warnings.** A red box when a scenario holds a spend level the brand has never held for 13 weeks (the flag that matters), a yellow one when only single weeks are outside the data.
-- **Profit.** A margin slider (default 20%, an assumption: margin is not in the data), profit after advertising per scenario, profit added and break-even margin per channel.
-- **Help.** A panel at the top explains inputs, bands, the range and the warnings for managers.
-- **Gain as a range.** From `effects="benchmark"` (advertising works as published studies find) to `effects="model"` (as we measured it), because our social and influencer effects are two to seven times larger than the literature.
+**1 · Model results** (`views/findings.py`): the answer first, evidence on demand.
+- Recommendation banner (move 10% of the TV budget into Instagram, TikTok and influencers, 12-week test, budget unchanged)
+  and three headline numbers: digital return per extra £, TV return per extra £, price promotions.
+- Two tabs:
+  - *Channels*: bar chart of revenue per extra £ with 90% ranges and a break-even line at an assumed margin; table with
+    "pays back at your margin?" (share of 1,000 simulated models). "Look deeper" expanders: where weekly sales come from,
+    response curves, our effects against published studies.
+  - *Price & promotions*: what promotions add and cost, shelf-price elasticity and +5p in units and revenue.
+- One expander at the bottom, "How reliable is this?": blind 12-week forecasts, the 20-model ladder, residual checks,
+  every coefficient with its Newey-West p-value, and what we can and cannot claim.
+
+**2 · Scenario simulator** (`views/simulate.py`)
+- Opens on the recommended plan. Presets: current plan, recommended test, cut TV 20%, no promotions.
+- Up front: horizon (12/26/52 weeks), TV, digital (Instagram + TikTok + influencers together), shelf price, promotions.
+- Under "Advanced": gross margin, each digital channel separately, in-store, budget move between channels, single-week editor.
+- Results: verdict, revenue / profit / budget cards, "What this means" (at most two lines), what each change does to revenue,
+  week-by-week chart, save scenarios to compare, CSV download.
+- Red warning when a plan holds a spend level the brand never held (13-week average); yellow for the price range.
+
+## Two sets of estimates (switch at the top right of the simulator)
+
+Our digital elasticities are 2 to 7 times those in published studies (Sethuraman, Tellis & Briesch 2011), so every number exists twice:
+- **Literature-adjusted** (default): the model re-estimated with each channel's long-term elasticity fixed at 0.24. Plan on this one.
+- **Model**: elasticities as estimated; probably overestimated for digital.
+
+The switch changes the numbers shown. The simulator's **result line is always decided with both sets** ("Profit increases with
+both sets of estimates", "The two sets of estimates disagree", "Outside the historical range", ...), so it never depends on the
+switch. The model results page always uses the literature-adjusted estimates.
+
+## Significance
+
+Every effect is tested (z-test, Newey-West standard errors). On the findings page this is stated in one line under the headline
+cards and under the channel table; p-values are in the "How reliable is this?" table and in badge tooltips. Significance says an
+effect exists, not that it pays: the "pays back" column is the payback test.
+
+## Review checklist (Ketan, Paola)
+
+1. `pip install -e . && python -m pytest -q -W ignore` shows 44 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
+2. `streamlit run app/dashboard.py`: the first screen answers "what should we do?" without scrolling on a laptop.
+3. In the simulator, switch Literature-adjusted ↔ Model (top right): numbers change, the result line does not.
+4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Outside the historical range");
+   drag TV to −100% (expect a warning, never a green result); save two scenarios and compare.
+5. Numbers agree across screens (budget share, forecast error 4.0%, price elasticity).
+6. Wording: anything a manager would not understand, or any claim we cannot back? Comment on the PR.
 
 ## How it is built
 
-- One file, `app/dashboard.py`. It contains no model logic: it builds plans with `baseline_plan`, `scale_plan` and `shift_budget`, calls `gain_range` once per change, `profit_view` and `profit_gain` for the margin, and formats the result. If you need a number the interface does not give you, add it in `src/arla_mmm/interface.py` with a test, not here.
-- Interface documentation: `docs/part2/INTERFACE.md`.
-- A cell edited in the week table keeps its value when a slider moves afterwards. "Reset to current plan" clears sliders, price and edits.
-- `tests/test_app.py` runs the app headless and checks that the warning follows the inputs (`pytest`).
+- `app/dashboard.py`: page config, theme, top navigation. `app/ui.py`: palette, CSS, cards, tables, formatting, cached calls.
+- Simulator numbers come from `arla_mmm.interface` (`baseline_plan`, `scale_plan`, `shift_budget`, `gain_range`, `profit_gain`).
+- Findings numbers come from `arla_mmm.dashboard_data`, written to `results/part3/` by `python scripts/run_dashboard_data.py`
+  (about ten seconds; rerun after the model changes). Significance uses the saved Newey-West covariance.
+- `tests/test_app.py` runs both sections headless (verdict, warnings, presets, saved scenarios); `tests/test_dashboard_data.py`
+  checks the tables.
 
 ## Deploy on Streamlit Community Cloud
 
@@ -39,13 +80,14 @@ Steps in the browser (about five minutes):
 
 1. Go to https://share.streamlit.io and sign in with GitHub. Allow access to the repository when asked.
 2. **Create app** → **Deploy a public app from GitHub**.
-3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `dashboard_starter` (or `main` once it is merged), main file path `app/dashboard.py`.
+3. Repository `heytuna10/Arla-Protein-UK-Mixed-Modelling`, branch `dashboard` until the pull request is merged, then `main`; main file path `app/dashboard.py`.
 4. **Advanced settings** → Python version **3.12**. No secrets are needed.
-5. Choose the app URL, press **Deploy**, and wait for the first build (a few minutes).
+5. Choose the app URL (for example `arla-protein-mmm`), press **Deploy**, and wait for the first build (a few minutes).
+6. After the merge into `main`: in the app's **Settings**, switch the branch to `main` (or delete the app and deploy it again from `main`).
 
 Things to know:
 
-- The repository belongs to Quentin's account. If it does not show up in the list or the deploy is refused, Streamlit needs someone with admin rights on the repo: ask Quentin to deploy, or to add you as an admin collaborator. Deploying from a fork of your own also works.
+- The repository belongs to `heytuna10`, so that account deploys it (Streamlit Community Cloud needs admin rights on the repo). Alternatively, `heytuna10` can make a teammate an admin collaborator, or a teammate can deploy from their own fork.
 - The app redeploys on every push to the chosen branch. Anyone with the link can open it; inputs are per visitor and nothing is stored.
 - Free apps go to sleep after a period without visitors and take about half a minute to wake up. Open the link shortly before a presentation.
 

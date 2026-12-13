@@ -1,10 +1,16 @@
 # Look of the dashboard (app/dashboard.py); also read by Streamlit Community Cloud.
+# Arla Protein colours: CTA green for buttons, sliders and toggles; charcoal text; light grey inputs and cards.
 [theme]
 base = "light"
-primaryColor = "#2a78d6"
-backgroundColor = "#fcfcfb"
-secondaryBackgroundColor = "#f1f0ec"
-textColor = "#0b0b0b"
+primaryColor = "#158811"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EBECEC"
+textColor = "#384241"
+font = "sans serif"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
