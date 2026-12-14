@@ -32,20 +32,20 @@ Deadline for slides and dashboard: 22 Dec 2026, 1pm CET.
 
 ## Findings
 
-All figures are for the next 12 weeks, per extra £ of spend, with the **literature-adjusted estimates** (each channel's long-term elasticity fixed at 0.24, the average of published studies). Every channel effect is statistically significant (p < 0.001); 14 of the 15 model terms are significant at 5%.
+All figures are for the next 13 weeks, per extra £ of spend, with the **literature-adjusted estimates** (each channel's long-term elasticity fixed at 0.24, the average of published studies). Every channel effect is statistically significant (p < 0.001); 14 of the 15 model terms are significant at 5%.
 
 | channel | share of media spend | marginal ROI (literature-adjusted) | model estimates |
 |---|---|---|---|
-| TikTok | 12% | £14.3 | £27.5 |
-| Influencers | 13% | £11.3 | £71.0 |
-| Instagram | 15% | £10.7 | £32.1 |
-| Point-of-sale (POS) | 20% | £7.1 | £5.0 |
+| TikTok | 12% | £14.3 | £27.9 |
+| Influencers | 13% | £11.4 | £72.4 |
+| Instagram | 15% | £10.8 | £32.8 |
+| Point-of-sale (POS) | 20% | £7.3 | £5.2 |
 | TV | 39% | £4.3 | £1.8 |
 
 - **Ranking:** digital channels first, in-store promotion second, TV last. It did not change in any robustness check.
-- **Recommendation:** a 12-week test that moves 10% of the TV budget into Instagram, TikTok and influencers, with the total budget unchanged. Expected with the literature-adjusted estimates: +4.4% revenue (about +£579k) and more profit at a 25% margin. The direction holds in both views; the test measures the size.
+- **Recommendation:** the part 2 plan: TV −10%, Instagram, TikTok and influencers +10% each, total budget unchanged, run as a 13-week test against the model's forecast for the unchanged plan, then eight weeks back on the old plan. Expected with the literature-adjusted estimates: +4.4% revenue (about +£614k) and +£151k profit at an assumed 25% margin; with the model estimates about +29%. The direction holds with both sets of estimates; the test measures the size (13 weeks detect a change of about 3–6%). Decision rules: [results/part2/step9_critical_review.md](results/part2/step9_critical_review.md).
 - **Price promotions buy volume, not revenue:** about +6.2% units but −3.7% revenue (−£5.2m over three years), including the lower sales in the week after. Every discount depth sells about half the extra units it needs to keep revenue flat.
-- **Shelf price:** +1% price means about 0.8% fewer units once repeat purchase settles. A small rise probably adds revenue, but the shelf price changed only three times, always upwards, so treat it as a regional test, not a decision.
+- **Shelf price:** +1% price means about 0.8% fewer units once repeat purchase settles. A small rise probably adds revenue, but the shelf price changed only three times, always upwards, so test +5p with one retailer before deciding.
 - **Caveat on size:** our digital effects (long-term elasticities of 0.5–1.7) are 2–7× the published average of 0.24 (Sethuraman, Tellis & Briesch 2011); TV and in-store are in line. We could not explain the gap away, so the dashboard uses the literature-adjusted estimates by default and the simulator result always checks both. Plan on the literature-adjusted ones.
 - **Not in the data:** margin (an assumption you set in the dashboard), trade terms (revenue is at shelf price), competitor actions and distribution.
 
@@ -82,7 +82,7 @@ Python 3.12. Step by step: [app/README.md](app/README.md#deploy-on-streamlit-com
 ## Test it
 
 ```bash
-python -m pytest -q -W ignore                           # 44 tests, about 1–2 minutes
+python -m pytest -q -W ignore                           # 45 tests, about 1–2 minutes
 ```
 
 The tests cover the model package, the dashboard tables, and both dashboard pages run headless (verdicts, warnings, presets, saved scenarios, the view switch). On some Macs you may see `RuntimeWarning: ... encountered in matmul` messages; they come from the numerical library and are harmless (`-W ignore` hides them).

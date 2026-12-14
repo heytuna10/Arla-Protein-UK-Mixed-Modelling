@@ -19,7 +19,8 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
 ## The two sections
 
 **1 · Model results** (`views/findings.py`): the answer first, evidence on demand.
-- Recommendation banner (move 10% of the TV budget into Instagram, TikTok and influencers, 12-week test, budget unchanged)
+- Recommendation banner (the part 2 plan: TV −10%, Instagram, TikTok and influencers +10% each, 13-week test, budget unchanged),
+  with a collapsed "How to run the 13-week test" panel: read-out against the forecast, detectable effect, eight weeks back, decision rules
   and three headline numbers: digital return per extra £, TV return per extra £, price promotions.
 - Two tabs:
   - *Channels*: bar chart of revenue per extra £ with 90% ranges and a break-even line at an assumed margin; table with
@@ -31,11 +32,12 @@ The browser opens at http://localhost:8501. The fitted model (`models/arla_mmm_f
 
 **2 · Scenario simulator** (`views/simulate.py`)
 - Opens on the recommended plan. Presets: current plan, recommended test, cut TV 20%, no promotions.
-- Up front: horizon (12/26/52 weeks), TV, digital (Instagram + TikTok + influencers together), shelf price, promotions.
+- Up front: horizon (13/26/52 weeks), TV, digital (Instagram + TikTok + influencers together), shelf price, promotions.
 - Under "Advanced": gross margin, each digital channel separately, in-store, budget move between channels, single-week editor.
 - Results: verdict, revenue / profit / budget cards, "What this means" (at most two lines), what each change does to revenue,
   week-by-week chart, save scenarios to compare, CSV download.
-- Red warning when a plan holds a spend level the brand never held (13-week average); yellow for the price range.
+- Red warning when a plan holds a spend level the brand never held (13-week average more than 2% beyond the levels seen);
+  within 2% it is shown as "at its edge" (the 13-week recommendation puts influencers 0.8% above). Yellow for the price range.
 
 ## Two sets of estimates (switch at the top right of the simulator)
 
@@ -55,7 +57,7 @@ effect exists, not that it pays: the "pays back" column is the payback test.
 
 ## Review checklist (Ketan, Paola)
 
-1. `pip install -e . && python -m pytest -q -W ignore` shows 44 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
+1. `pip install -e . && python -m pytest -q -W ignore` shows 45 passed. (The matmul RuntimeWarnings seen on some Macs are harmless.)
 2. `streamlit run app/dashboard.py`: the first screen answers "what should we do?" without scrolling on a laptop.
 3. In the simulator, switch Literature-adjusted ↔ Model (top right): numbers change, the result line does not.
 4. Simulator: press each preset; set horizon to 52 weeks on the recommended plan (expect "Outside the historical range");

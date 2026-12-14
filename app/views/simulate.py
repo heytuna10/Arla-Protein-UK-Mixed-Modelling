@@ -13,7 +13,7 @@ from arla_mmm.interface import profit_gain, scale_plan, shift_budget
 from ui import CHANNELS, DIGITAL, VIEWS, money, pct
 
 BASE_NAME, MINE = "Current plan", "Your plan"
-REC = "Recommended 12-week test"
+REC = f"Recommended {ui.TEST_WEEKS}-week test"
 PROMO_OPTIONS = ["As in the current plan", "No price promotions", "Smaller discount (15%)", "Larger discount (30%)"]
 PRESETS = {
     "Current plan": ({}, "As in the current plan"),
@@ -29,7 +29,7 @@ PRICE_LO, PRICE_HI = model.ranges["regular_price"]["min"], model.ranges["regular
 ctx = T["price_context"].iloc[0]
 DISCOUNT = f"{ctx['avg_discount']:.0%}"
 ph = T["promotions_history"].set_index("measure")
-START = ui.get_baseline(12)["week_beg"].iloc[0]                 # first week of every plan
+START = ui.get_baseline(ui.TEST_WEEKS)["week_beg"].iloc[0]                 # first week of every plan
 YEARS = f"{T['history']['week_beg'].dt.year.min()}–{T['history']['week_beg'].dt.year.max()}"
 
 
@@ -37,8 +37,8 @@ def apply_preset(name: str) -> None:
     changes, promo = PRESETS[name]
     exact = None
     if changes is None:
-        st.session_state["sim_weeks"] = 12
-        exact = ui.recommended_change(ui.get_baseline(12))
+        st.session_state["sim_weeks"] = ui.TEST_WEEKS
+        exact = ui.recommended_change()
         changes = {c: round(x) for c, x in exact.items()}
     st.session_state["sim_exact"] = exact or {}                      # used while the sliders still show the preset
     for ch in CHANNELS:
@@ -92,7 +92,7 @@ left, right = st.columns([0.9, 1.6], gap="large")
 # ================================================================== inputs
 with left:
     with st.container(border=True):
-        weeks = st.radio("Planning horizon", [12, 26, 52], format_func=lambda w: f"{w} weeks", horizontal=True, key="sim_weeks", on_change=changed,
+        weeks = st.radio("Planning horizon", [ui.TEST_WEEKS, 26, 52], format_func=lambda w: f"{w} weeks", horizontal=True, key="sim_weeks", on_change=changed,
                          help=f"The plan starts on {START.day} {START:%B %Y}, the first week "
                               "after the end of the data.")
         base = ui.get_baseline(weeks)
@@ -123,7 +123,7 @@ with left:
         values = {c: st.session_state[f"sim_{c}"] if (split or c not in DIGITAL) else st.session_state["sim_digital"]
                   for c in CHANNELS}
         exact = st.session_state["sim_exact"]
-        factors = {c: 1 + (exact[c] if c in exact and round(exact[c]) == values[c] and weeks == 12 else values[c]) / 100
+        factors = {c: 1 + (exact[c] if c in exact and round(exact[c]) == values[c] and weeks == ui.TEST_WEEKS else values[c]) / 100
                    for c in CHANNELS}
         plan = scale_plan(base, factors)
 
@@ -175,7 +175,8 @@ fcs = detail["model"][1]
 g = gains.loc[MINE]
 fc, fc0 = fcs[MINE], fcs[BASE_NAME]
 flags = fc.flags
-sustained = flags[flags["sustained_out"]]
+sustained = ui.outside(flags)
+edge = ui.at_edge(flags)
 weekly_out = flags[flags["weekly_out"]]
 pg = profit_gain(gains, margin).loc[MINE]
 d_spend = g["delta_spend"]
@@ -183,7 +184,11 @@ same_budget = abs(d_spend) < 0.002 * fc0.totals["media_spend"]
 out_names = [CHANNELS.get(c, c) for c in sustained["input"].unique()]
 support.html(f"<div class='zone' style='margin:4px 0 0 0'>Spend compared with historical levels: "
              + (f"<b class='out'>outside the observed range for {', '.join(out_names)}</b>" if out_names
-                else "<b class='in'>within the observed range for all channels</b>")
+                else ("<b class='in'>within the observed range</b>, "
+                      + ", ".join(f"{CHANNELS.get(r['input'], r['input'])} at its edge ({r['sustained_excess_pct']:+.1f}%)"
+                                  for _, r in edge.groupby("input", sort=False)["sustained_excess_pct"]
+                                  .apply(lambda s: s.loc[s.abs().idxmax()]).reset_index().iterrows())
+                      if len(edge) else "<b class='in'>within the observed range for all channels</b>"))
              + "</div>")
 
 # lever by lever: the effect of each change on its own, against the current plan
@@ -237,7 +242,8 @@ with right:
         note = (f"<b>{', '.join(out_names)}</b>: average spend over 13 weeks is {abs(worst['sustained_excess_pct']):.0f}% "
                 f"{'above the highest' if worst['sustained_excess_pct'] > 0 else 'below the lowest'} 13-week average observed in "
                 f"{YEARS}, so the numbers below are an extrapolation, not a forecast. "
-                + ("Try a smaller change or a shorter horizon (12 weeks)." if weeks > 12 else "Try a smaller change."))
+                + (f"Try a smaller change or a shorter horizon ({ui.TEST_WEEKS} weeks)." if weeks > ui.TEST_WEEKS
+                   else "Try a smaller change."))
     ui.verdict(f"Result over {weeks} weeks compared with the current plan ({margin:.0%} margin)", status, note, tone)
     st.write("")
 
@@ -272,7 +278,7 @@ with right:
             bullets.append("<b>Profit decreases with both sets of estimates.</b>")
         if abs(price - SHELF) >= 0.005:
             bullets.append(f"<b>Shelf price £{price:.2f}:</b> the effect on units is significant, but the 90% interval of the "
-                           "revenue effect includes zero. We suggest a test in one region first.")
+                           "revenue effect includes zero. We suggest a test with one retailer first.")
         if promo != PROMO_OPTIONS[0]:
             bullets.append(f"<b>Price promotions</b> increase units ({pct(ph.loc['units %', 'estimate'])}) but reduce revenue "
                            f"({pct(ph.loc['revenue %', 'estimate'])}). Both effects are significant.")
@@ -339,7 +345,7 @@ if saved:
     rows, pts = [], []
     for n in saved:
         x = sg.loc[n]
-        out = bool(sfc[n].flags["sustained_out"].any())
+        out = bool(len(ui.outside(sfc[n].flags)))
         both = spg.loc[n, "delta_profit_benchmark"] > 0 and spg.loc[n, "delta_profit_model"] > 0
         rows.append([f"<b>{n}</b>", "unchanged" if abs(x["delta_spend"]) < 0.002 * fc0.totals["media_spend"] else money(x["delta_spend"], signed=True),
                      pct(x[f"delta_revenue_pct_{v}"]), money(spg.loc[n, f"delta_profit_{v}"], signed=True),

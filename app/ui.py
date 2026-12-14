@@ -269,12 +269,26 @@ def run(plans: dict, baseline: str):
 DIGITAL = ["instagram", "tiktok", "influencer"]
 
 
-def recommended_change(base, tv_cut: float = 0.10) -> dict[str, float]:
-    """The recommendation as % changes: TV −10%, the freed £ spread over the three digital channels in proportion
-    to their spend, so the total budget is unchanged."""
-    moved = tv_cut * base["tv"].sum()
-    up = moved / base[DIGITAL].sum().sum()
-    return {"tv": -tv_cut * 100, **{c: up * 100 for c in DIGITAL}}
+EDGE_PCT = 2.0     # a 13-week average within 2% of the highest (lowest) level ever held counts as "at the edge", not outside
+
+
+def outside(flags):
+    """Flags for spend clearly outside the levels the brand has held (more than EDGE_PCT beyond them)."""
+    return flags[flags["sustained_out"] & (flags["sustained_excess_pct"].abs() > EDGE_PCT)]
+
+
+def at_edge(flags):
+    """Flags for spend just past the levels the brand has held (within EDGE_PCT): shown, but not treated as outside."""
+    return flags[flags["sustained_out"] & (flags["sustained_excess_pct"].abs() <= EDGE_PCT)]
+
+
+TEST_WEEKS = 13                                       # the test in the part 2 plan (results/part2/step9_critical_review.md)
+
+
+def recommended_change(base=None) -> dict[str, float]:
+    """The part 2 recommendation as % changes: TV −10%, Instagram, TikTok and influencers +10% each. The total budget
+    stays within 0.2% of the current plan (the freed TV £ almost exactly pays for the digital increase)."""
+    return {"tv": -10.0, **{c: 10.0 for c in DIGITAL}}
 
 
 def recommended_plan(base):

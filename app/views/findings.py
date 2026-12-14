@@ -1,6 +1,6 @@
 """Page 1 · Model results: the recommendation first, the evidence on demand.
 
-One return metric throughout: marginal ROI, the revenue from the NEXT £ on a channel over the next 12 weeks. This page uses
+One return metric throughout: marginal ROI, the revenue from the NEXT £ on a channel over the next 13 weeks. This page uses
 the literature-adjusted estimates only, because our digital elasticities are several times the literature; the simulator
 shows both sets of estimates."""
 import altair as alt
@@ -73,21 +73,41 @@ med = {c: nq(c, v, .5) for c in CHANNELS}
 dig_lo, dig_hi = min(med[c] for c in DIGITAL), max(med[c] for c in DIGITAL)
 both_views = all(min(nq(c, m, .5) for c in DIGITAL) > nq("tv", m, .5) for m in VIEWS)
 
-# the recommended test, from the same engine as the simulator: 12 weeks, budget unchanged
-base12 = ui.get_baseline(12)
-rec = ui.recommended_change(base12)
-gains, rec_detail = ui.run({"Current plan": base12, "Recommended": ui.recommended_plan(base12)}, "Current plan")
+# the recommended test (part 2 plan), from the same engine as the simulator: 13 weeks, budget unchanged
+W = ui.TEST_WEEKS
+base_t = ui.get_baseline(W)
+gains, rec_detail = ui.run({"Current plan": base_t, "Recommended": ui.recommended_plan(base_t)}, "Current plan")
 g = gains.loc["Recommended"]
 gm = gains.loc["Recommended"]
 rec_profit = profit_gain(gains, 0.25).loc["Recommended", f"delta_profit_{v}"]
 
-ui.hero("Recommendation: 12-week test with the same total budget",
+ui.hero(f"Recommendation: {W}-week test with the same total budget",
         "Reallocate 10% of the TV budget to Instagram, TikTok and influencers.",
-        f"Expected change over 12 weeks at the same total spend (literature-adjusted estimates): "
+        f"Expected change over {W} weeks at the same total spend (literature-adjusted estimates): "
         f"<b>{money(rec_profit, signed=True)} profit</b> at an assumed 25% gross margin "
         f"({pct(g[f'delta_revenue_pct_{v}'])} revenue, {money(g[f'delta_revenue_{v}'], signed=True)}). Digital channels have a "
         f"higher marginal ROI than TV {'with both sets of estimates' if both_views else 'with these estimates only'}. "
-        "Running the test in some regions and not in others will measure how large the gain is.")
+        f"Comparing actual sales during the {W} weeks with the model's forecast for the unchanged plan will measure how "
+        "large the gain is.")
+with st.expander(f"How to run the {W}-week test", icon=":material/science:"):
+    st.markdown(
+        f"1. **Weeks 1–{W}:** TV −10% within its flights; Instagram, TikTok and influencers +10% each. Keep the price and "
+        "promotion calendar and record what actually ran.\n"
+        f"2. **Read-out:** compare actual sales with the simulator's forecast for the current plan, using the prices and "
+        f"promotions that actually ran. There are no regional data, so the comparison is over time.\n"
+        f"3. **What {W} weeks can detect:** a change in sales of about 3–6% (80% power, 5% one-sided test). The "
+        "literature-adjusted estimates expect about +5%, the model estimates about +30%.\n"
+        f"4. **Weeks {W + 1}–{W + 8}:** return to the current plan for eight weeks. The uplift should fade within about four "
+        "weeks; if it does not, the change in sales was not caused by the test.\n"
+        "5. **Optional:** raise one digital channel at a time (influencers first, eight weeks each) to measure each channel "
+        "separately.")
+    ui.table(["Uplift against the forecast", "Reading", "Decision"], [
+        ["+15% or more", "Effects of the size the model estimated", "Take the next +10% step and re-estimate the model"],
+        ["+6% to +15%", "Real, but smaller than the model estimated", "Keep the new mix; rescale the response curves first"],
+        ["0 to +6%", "Literature-sized or smaller", "Keep the new mix only if it adds profit; extend the test to 26 weeks"],
+        ["Zero or negative", "The digital effects are not causal", "Return to the current plan"],
+    ])
+    st.caption("Test design and thresholds from the part 2 analysis (results/part2/step9_critical_review.md).")
 st.page_link("views/simulate.py", label="Test this plan, or your own plan, in the simulator", icon=":material/arrow_forward:")
 st.write("")
 
@@ -95,7 +115,7 @@ c1, c2, c3 = st.columns(3)
 with c1:
     lo_ch, hi_ch = (lab(min(DIGITAL, key=med.get)), lab(max(DIGITAL, key=med.get)))
     ui.kpi("Marginal ROI, digital channels", f"{gbp(dig_lo)} to {gbp(dig_hi)}",
-           f"Lowest ({lo_ch}) and highest ({hi_ch}) of the three digital channels, over 12 weeks", "good")
+           f"Lowest ({lo_ch}) and highest ({hi_ch}) of the three digital channels, over {W} weeks", "good")
 with c2:
     ui.kpi("Marginal ROI, TV", gbp(med["tv"]),
            f"{roi.loc['tv', 'share of media spend %']:.0f}% of media spend, the lowest marginal ROI of the five channels")
@@ -146,7 +166,7 @@ with tab_ch:
             st.html(ui.badge(f"Model estimates: digital elasticities are {xlit} times the literature average and are "
                              "probably overestimated", "warn"))
         ui.chart(bars + whisk + text + rule + rtext, height=260)
-        st.caption(f"{VIEWS[v]}. Marginal ROI = extra revenue over 12 weeks from a 10% increase in spend, divided by the extra "
+        st.caption(f"{VIEWS[v]}. Marginal ROI = extra revenue over {W} weeks from a 10% increase in spend, divided by the extra "
                    "spend. Black line: 90% interval.")
 
     rows = []
@@ -203,7 +223,7 @@ with tab_ch:
         k = carry.loc[ch]
         st.caption(f"Model estimates. Grey area: spend levels observed in {years}. Dashed line: outside this range "
                    f"(extrapolation). Carry-over: {k['share_week_of_spend']:.0%} of the effect happens in the week of spend and "
-                   f"{k['share_within_4_weeks']:.0%} within four weeks, so a 12-week test captures most of it.")
+                   f"{k['share_within_4_weeks']:.0%} within four weeks, so a {W}-week test captures most of it.")
 
     with st.expander("Comparison of our elasticities with the literature", icon=":material/fact_check:"):
         e = pd.DataFrame({"name": [lab(c) for c in el.index], "value": el["long-term"].to_numpy(),
@@ -261,7 +281,7 @@ with tab_price:
         ui.chart(ch, height=270)
     with right:
         ui.callout("Implications", ui.ul([
-            "<b>Test fewer or smaller discounts</b> with one retailer for 12 weeks and compare with the other retailers.",
+            f"<b>Test fewer or smaller discounts</b> with one retailer for {W} weeks and compare with the other retailers.",
             "<b>Check the agreements with retailers first.</b> Some contracts may require promotions, and this information is "
             "not in our data.",
         ]), "bad")
@@ -281,7 +301,7 @@ with tab_price:
                f"90% interval: {money(s5['revenue p5'], signed=True)} to {money(s5['revenue p95'], signed=True)}", "",
                ui.range_evidence(s5["revenue p5"], s5["revenue p95"]))
     st.caption(f"In the data, the shelf price changed only {n_steps} times, always upwards, so the price elasticity is "
-               "estimated from little variation. We suggest testing +5p in one region before deciding.")
+               "estimated from little variation. We suggest testing +5p with one retailer before deciding.")
 
 # ================================================================== reliability (on demand)
 st.write("")
@@ -342,5 +362,5 @@ with st.expander(f"Model quality and diagnostics (12-week forecast error {bt_err
         f"price promotions reduce revenue; 12-week forecasts are within about {bt_error:.0f}%.",
         "<b>Not supported by the data:</b> the exact size of the digital gain; spend levels the brand never held; profit net "
         "of trade terms.",
-        "<b>Next steps:</b> the 12-week regional test, then reach data, competitor prices and distribution.",
+        f"<b>Next steps:</b> the {W}-week test, then reach data, competitor prices and distribution.",
     ]), "warn")

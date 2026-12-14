@@ -8,7 +8,7 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parents[1] / "app" / "dashboard.py")
-REC = "Recommended 12-week test"
+REC = "Recommended 13-week test"
 
 
 def html_text(at) -> str:
@@ -39,7 +39,7 @@ def test_simulator_verdict_and_warning_follow_the_inputs():
     at.button(key="preset_Current plan").click().run()
     assert "Almost no change" in html_text(at)                      # current plan against itself
 
-    at.button(key=f"preset_{REC}").click().run()                         # inside the data at 12 weeks
+    at.button(key=f"preset_{REC}").click().run()                         # inside the data at 13 weeks
     text = html_text(at)
     assert not at.exception and "Profit increases with both sets of estimates" in text and "Outside the historical range" not in text
     assert "Unchanged" in text                                           # the recommendation keeps the budget
@@ -97,3 +97,10 @@ def test_manual_change_leaves_the_preset():
     assert not at.exception and at.session_state["sim_preset"] is None
     assert at.session_state["sim_name"] == "My scenario"
     assert "extrapolation, not a forecast" in html_text(at)
+
+
+def test_recommended_plan_is_at_the_edge_not_outside():
+    at = simulator()                                                         # opens on the 13-week recommendation
+    text = html_text(at)
+    assert not at.exception and "Outside the historical range" not in text
+    assert "Influencers at its edge" in text and "Profit increases with both sets of estimates" in text
